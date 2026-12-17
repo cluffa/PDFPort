@@ -10,8 +10,8 @@ pub use error::{PdfPortError, Result};
 pub use image_to_pdf::{image_to_pdf, is_convertible_image};
 pub use pdf::parser::{PdfDocument, RawObjectSummary, XrefEntry};
 pub use portfolio::{
-    AddFileOptions, CollectionValue, DocumentMetadata, Portfolio, PortfolioFile, PortfolioFolder,
-    PortfolioInspection, SchemaField, ThumbnailImage, ViewMode, compute_md5_hex,
+    AddFileOptions, AddOutcome, CollectionValue, DocumentMetadata, Portfolio, PortfolioFile,
+    PortfolioFolder, PortfolioInspection, SchemaField, ThumbnailImage, ViewMode, compute_md5_hex,
     default_acrobat_schema, guess_mime_type,
 };
 pub use writer::serialize_portfolio;
@@ -291,5 +291,52 @@ mod tests {
         let out = serialize_portfolio(&p).unwrap();
         let reparsed = Portfolio::from_bytes(&out).unwrap();
         assert_eq!(reparsed.files.len(), 6);
+    }
+
+    #[test]
+    fn adding_portfolio_extracts_its_files_by_default() {
+        let dir = fixture_dir();
+        let base_bytes = std::fs::read(dir.join("ImagesJpgPng.pdf")).unwrap();
+        let incoming_bytes = std::fs::read(dir.join("NestedFoldersUI.pdf")).unwrap();
+
+        // Default add_file_detailed: automatically unpacks incoming portfolio's files & folders
+        // (and converts its embedded images to PDF by default!)
+        let mut p = Portfolio::from_bytes(&base_bytes).unwrap();
+        let outcome = p
+            .add_file_detailed(
+                "NestedFoldersUI.pdf",
+                incoming_bytes.clone(),
+                AddFileOptions::default(),
+            )
+            .unwrap();
+        assert!(outcome.unpacked_portfolio);
+        assert_eq!(outcome.added_names.len(), 6);
+        assert_eq!(outcome.converted_images, 3); // inner_image.jpg + 2x file_03.png
+        assert_eq!(p.files.len(), 10); // 4 original + 6 extracted
+        assert_eq!(p.folders.len(), 4); // root + Subfolder A, Inner Folder, Subfolder B
+
+        let serialized = serialize_portfolio(&p).unwrap();
+        let reparsed = Portfolio::from_bytes(&serialized).unwrap();
+        assert_eq!(reparsed.files.len(), 10);
+        assert_eq!(reparsed.folders.len(), 4);
+
+        // Opt-out (`unpack_portfolios: false`): embeds the portfolio PDF intact as a single attachment
+        let mut p_nested = Portfolio::from_bytes(&base_bytes).unwrap();
+        let nested_out = p_nested
+            .add_file_detailed(
+                "NestedFoldersUI.pdf",
+                incoming_bytes,
+                AddFileOptions {
+                    unpack_portfolios: false,
+                    ..AddFileOptions::default()
+                },
+            )
+            .unwrap();
+        assert!(!nested_out.unpacked_portfolio);
+        assert_eq!(nested_out.added_names, vec!["NestedFoldersUI.pdf"]);
+        assert_eq!(p_nested.files.len(), 5);
+        assert!(Portfolio::is_portfolio_bytes(
+            &p_nested.get_file("NestedFoldersUI.pdf").unwrap().data
+        ));
     }
 }

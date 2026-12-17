@@ -1,0 +1,17 @@
+[package]
+name = "pdfport-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "PdfPort"
+path = "src/main.rs"
+
+[dependencies]
+rfd = "0.15"
+tao = "0.34"
+tiny_http = "0.12"
+uuid = { version = "1", features = ["v4"] }
+wry = "0.53"

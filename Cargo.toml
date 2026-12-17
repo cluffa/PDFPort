@@ -4,6 +4,7 @@ members = [
     "crates/pdfport-core",
     "crates/pdfport-cli",
     "crates/pdfport-wasm",
+    "crates/pdfport-gui",
 ]
 
 [workspace.package]

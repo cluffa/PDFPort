@@ -115,6 +115,7 @@ impl WasmPortfolio {
         Ok(file.data.clone())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn add_file(
         &mut self,
         filename: &str,
@@ -123,11 +124,12 @@ impl WasmPortfolio {
         description: &str,
         deduplicate_stem: bool,
         convert_images_to_pdf: Option<bool>,
+        unpack_portfolios: Option<bool>,
     ) -> Result<String, JsValue> {
         let now = now_pdf_date_js();
-        let added = self
+        let outcome = self
             .inner
-            .add_file_with_options(
+            .add_file_detailed(
                 filename,
                 data.to_vec(),
                 AddFileOptions {
@@ -137,11 +139,12 @@ impl WasmPortfolio {
                     mod_date: Some(now),
                     deduplicate_stem,
                     convert_images_to_pdf: convert_images_to_pdf.unwrap_or(true),
+                    unpack_portfolios: unpack_portfolios.unwrap_or(true),
                 },
             )
             .map_err(to_js_err)?;
         self.touch();
-        Ok(added)
+        serde_json::to_string(&outcome).map_err(to_js_err)
     }
 
     pub fn remove_file(&mut self, key: &str) -> Result<(), JsValue> {

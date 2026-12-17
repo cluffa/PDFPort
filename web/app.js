@@ -302,7 +302,26 @@ function renderRawObjects() {
   }
 }
 
-function downloadBlob(bytes, filename, mime) {
+async function downloadBlob(bytes, filename, mime) {
+  if (window.__PDFPORT_DESKTOP_TOKEN__) {
+    try {
+      const resp = await fetch(`/__save?filename=${encodeURIComponent(filename)}`, {
+        method: "POST",
+        headers: { "X-PdfPort-Token": window.__PDFPORT_DESKTOP_TOKEN__ },
+        body: bytes,
+      });
+      if (resp.status === 200) {
+        const savedPath = await resp.text();
+        showToast(`Saved to ${savedPath}`);
+      } else if (resp.status !== 204) {
+        showToast(`Save failed: ${await resp.text()}`);
+      }
+      return;
+    } catch (err) {
+      showToast(`Save failed: ${err}`);
+      return;
+    }
+  }
   const blob = new Blob([bytes], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -337,26 +356,38 @@ async function openPortfolioBytes(bytes, name) {
 
 async function addFilesToCurrentFolder(fileList) {
   const convertImages = $("convert-images-toggle")?.checked ?? true;
-  let count = 0;
+  let totalAdded = 0;
   let converted = 0;
+  let unpackedPortfolios = 0;
   for (const file of fileList) {
     const buf = await file.arrayBuffer();
-    const addedName = portfolio.add_file(
-      file.name,
-      new Uint8Array(buf),
-      activeFolderId,
-      "",
-      true,
-      convertImages
+    const outcome = JSON.parse(
+      portfolio.add_file(
+        file.name,
+        new Uint8Array(buf),
+        activeFolderId,
+        "",
+        true,
+        convertImages,
+        true
+      )
     );
-    if (convertImages && !file.name.toLowerCase().endsWith(".pdf") && addedName.toLowerCase().endsWith(".pdf")) {
-      converted++;
+    totalAdded += outcome.added_names.length;
+    converted += outcome.converted_images;
+    if (outcome.unpacked_portfolio) {
+      unpackedPortfolios++;
     }
-    count++;
   }
   refreshState();
-  const suffix = converted > 0 ? ` (${converted} image${converted === 1 ? "" : "s"} converted to PDF)` : "";
-  showToast(`Added ${count} file(s)${suffix}`);
+  const details = [];
+  if (unpackedPortfolios > 0) {
+    details.push(`extracted from ${unpackedPortfolios} portfolio${unpackedPortfolios === 1 ? "" : "s"}`);
+  }
+  if (converted > 0) {
+    details.push(`${converted} image${converted === 1 ? "" : "s"} converted to PDF`);
+  }
+  const suffix = details.length ? ` (${details.join(", ")})` : "";
+  showToast(`Added ${totalAdded} file(s)${suffix}`);
 }
 
 async function tryLoadSamplePortfolio() {

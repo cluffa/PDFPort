@@ -2,8 +2,9 @@
 
 **PdfPort** is a Rust + WebAssembly library, CLI, and 100% client-side web application for viewing, editing, inspecting, and generating **byte-exact Adobe Acrobat Pro PDF Portfolios**.
 
-- **Live Web App (GitHub Pages):** https://cluffa.github.io/PDFPort/
-- **Privacy:** Runs entirely client-side in WebAssembly—your files never leave your browser.
+- **Live Web App (GitHub Pages):** https://cluffa.com/PDFPort/
+- **Desktop & CLI Downloads:** [GitHub Releases](https://github.com/cluffa/PDFPort/releases) (`PdfPort-windows-x86_64.exe`, macOS, and Linux)
+- **Privacy:** Runs 100% locally in WebAssembly or as a standalone desktop app—your files never leave your machine.
 
 ## Architecture
 
@@ -11,7 +12,8 @@
   - Low-level PDF 1.7 parser supporting classic and PNG-predicted `/XRef` streams, `/ObjStm` compressed object streams, `/FlateDecode`, and full raw object inspection.
   - High-level `Portfolio` domain model covering `/Collection`, `/Schema`, flat and nested `/Folders` (with folder `/CI`s and `/Free` ranges), `/Names -> /EmbeddedFiles`, `/Filespec` (including macOS MacRoman `/F`, PDFDocEncoding/UTF-16BE `/UF`, and `/Thumb` streams), MD5 `/CheckSum`, MIME `/Subtype`, and XMP/Info metadata.
   - Deterministic linearized Adobe Acrobat Pro serializer replicating Acrobat Pro DC (`26.003.22210`) byte-for-byte—including `/Linearized` header padding, Annex F + ExtensionLevel 3 Hint Streams (`/S`, `/C`, `/B`, `/I`), PNG Up predicted `/XRef` streams, exact zlib window/memory/flush framing, and Acrobat's cover sheet template.
-  - Built-in pure-Rust image-to-PDF converter (JPEG `/DCTDecode` passthrough; lossless `/FlateDecode` + alpha `/SMask` for PNG, GIF, BMP, TIFF, and WebP), enabled by default on add/create.
+  - Built-in pure-Rust image-to-PDF converter (JPEG `/DCTDecode` passthrough; lossless `/FlateDecode` + alpha `/SMask` for PNG, GIF, BMP, TIFF, and WebP) and automatic unpacking of incoming PDF Portfolios on add/create.
+- **`crates/pdfport-gui`** — Standalone portable native desktop GUI app (`PdfPort` / `PdfPort.exe`) bundling the Excel-styled web UI + WASM engine inside a native OS WebView (`wry` / `tao`, WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux) with native Save dialogs.
 - **`crates/pdfport-cli`** — Native CLI (`pdfport`) for inspecting, listing, extracting, creating, editing (`add`, `remove`, `rename`, `mkdir`), and byte-verifying PDF Portfolios.
 - **`crates/pdfport-wasm`** — `wasm-bindgen` bindings compiling `pdfport-core` to WebAssembly (`web/pkg/`).
 - **`web/`** — Client-side browser app for viewing, previewing embedded PDFs and images, managing folders/files/metadata, inspecting raw PDF objects, and exporting Acrobat-compatible `.pdf` Portfolios.

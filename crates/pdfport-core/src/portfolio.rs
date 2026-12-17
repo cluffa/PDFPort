@@ -297,6 +297,9 @@ pub struct AddFileOptions {
     pub deduplicate_stem: bool,
     /// Convert supported raster images (JPG/PNG/GIF/BMP/TIFF/WebP) to PDF on add. Default: `true`.
     pub convert_images_to_pdf: bool,
+    /// If the added `.pdf` is itself a PDF Portfolio, automatically extract and add its files/folders
+    /// into `folder_id` instead of nesting the portfolio file. Default: `true`.
+    pub unpack_portfolios: bool,
 }
 
 impl Default for AddFileOptions {
@@ -308,8 +311,16 @@ impl Default for AddFileOptions {
             mod_date: None,
             deduplicate_stem: true,
             convert_images_to_pdf: true,
+            unpack_portfolios: true,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddOutcome {
+    pub added_names: Vec<String>,
+    pub unpacked_portfolio: bool,
+    pub converted_images: usize,
 }
 
 impl Portfolio {
@@ -644,24 +655,44 @@ impl Portfolio {
 
     // --- Container Editor Operations ---
 
-    /// Add a file using `AddFileOptions` (by default, converts supported raster images to PDF).
-    pub fn add_file_with_options(
+    /// Add a file using `AddFileOptions`, returning full details including whether an incoming
+    /// PDF Portfolio was unpacked into its component files/folders.
+    pub fn add_file_detailed(
         &mut self,
         filename: impl Into<String>,
         data: Vec<u8>,
         opts: AddFileOptions,
-    ) -> Result<String> {
+    ) -> Result<AddOutcome> {
         if !self.folders.iter().any(|f| f.id == opts.folder_id) {
             return Err(PdfPortError::FolderNotFound(opts.folder_id));
         }
+
+        let raw_name = filename.into();
+        if opts.unpack_portfolios && data.starts_with(b"%PDF-")
+            && let Ok(incoming) = Self::from_bytes(&data)
+        {
+            let (added_names, converted_images) = self.merge_portfolio_with_options(
+                &incoming,
+                opts.folder_id,
+                None,
+                opts.convert_images_to_pdf,
+            )?;
+            return Ok(AddOutcome {
+                added_names,
+                unpacked_portfolio: true,
+                converted_images,
+            });
+        }
+
         let cdate = opts
             .creation_date
             .unwrap_or_else(|| self.metadata.mod_date.clone());
         let mdate = opts.mod_date.unwrap_or_else(|| cdate.clone());
 
-        let raw_name = filename.into();
+        let mut converted_images = 0usize;
         let (effective_name, effective_data) =
             if opts.convert_images_to_pdf && is_convertible_image(&raw_name, &data) {
+                converted_images = 1;
                 image_to_pdf(&raw_name, &data, &cdate, &mdate)?
             } else {
                 (raw_name, data)
@@ -699,10 +730,25 @@ impl Portfolio {
         if self.initial_document.is_none() {
             self.initial_document = Some(key);
         }
-        Ok(final_name)
+        Ok(AddOutcome {
+            added_names: vec![final_name],
+            unpacked_portfolio: false,
+            converted_images,
+        })
     }
 
-    /// Add a file verbatim without converting images (useful for native embedding / byte-exact reconstruction).
+    /// Add a file using `AddFileOptions` (by default, unpacks incoming portfolios and converts images to PDF).
+    pub fn add_file_with_options(
+        &mut self,
+        filename: impl Into<String>,
+        data: Vec<u8>,
+        opts: AddFileOptions,
+    ) -> Result<String> {
+        let outcome = self.add_file_detailed(filename, data, opts)?;
+        Ok(outcome.added_names.into_iter().next().unwrap_or_default())
+    }
+
+    /// Add a file verbatim without unpacking portfolios or converting images.
     #[allow(clippy::too_many_arguments)]
     pub fn add_file(
         &mut self,
@@ -724,6 +770,7 @@ impl Portfolio {
                 mod_date,
                 deduplicate_stem,
                 convert_images_to_pdf: false,
+                unpack_portfolios: false,
             },
         )
     }
@@ -891,6 +938,125 @@ impl Portfolio {
         self.files
             .iter()
             .find(|f| f.embedded_key() == key_or_name || f.name == key_or_name)
+    }
+
+    /// Returns `true` if `data` parses as a PDF Portfolio (has a `/Collection` dictionary).
+    pub fn is_portfolio_bytes(data: &[u8]) -> bool {
+        data.starts_with(b"%PDF-") && Self::from_bytes(data).is_ok()
+    }
+
+    /// Merge another `Portfolio` (its files and nested folder tree) into `target_folder_id`.
+    ///
+    /// If `wrap_folder_name` is `Some(name)`, creates a new subfolder under `target_folder_id`
+    /// and places the imported portfolio's root contents inside it; otherwise merges directly
+    /// into `target_folder_id`. Returns the number of imported files.
+    pub fn merge_portfolio(
+        &mut self,
+        other: &Portfolio,
+        target_folder_id: i64,
+        wrap_folder_name: Option<&str>,
+    ) -> Result<usize> {
+        let (names, _) =
+            self.merge_portfolio_with_options(other, target_folder_id, wrap_folder_name, false)?;
+        Ok(names.len())
+    }
+
+    /// Merge another `Portfolio` into `target_folder_id`, optionally converting embedded images to PDF.
+    /// Returns `(added_filenames, converted_image_count)`.
+    pub fn merge_portfolio_with_options(
+        &mut self,
+        other: &Portfolio,
+        target_folder_id: i64,
+        wrap_folder_name: Option<&str>,
+        convert_images_to_pdf: bool,
+    ) -> Result<(Vec<String>, usize)> {
+        if !self.folders.iter().any(|f| f.id == target_folder_id) {
+            return Err(PdfPortError::FolderNotFound(target_folder_id));
+        }
+
+        let import_root_id = match wrap_folder_name {
+            Some(name) if !name.trim().is_empty() => {
+                self.create_folder(target_folder_id, name.trim())?
+            }
+            _ => target_folder_id,
+        };
+
+        // Remap all non-root folders from `other` in BFS order so parents always exist first.
+        let mut id_map: BTreeMap<i64, i64> = BTreeMap::new();
+        id_map.insert(0, import_root_id);
+
+        let mut queue = vec![0i64];
+        let mut qi = 0;
+        while qi < queue.len() {
+            let old_parent = queue[qi];
+            qi += 1;
+            let new_parent = id_map[&old_parent];
+            for f in &other.folders {
+                if f.parent_id == Some(old_parent) && !id_map.contains_key(&f.id) {
+                    let created_id = self.create_folder(new_parent, &f.name)?;
+                    if let Some(created) = self.folders.iter_mut().find(|x| x.id == created_id) {
+                        created.description = f.description.clone();
+                        if f.creation_date.is_some() {
+                            created.creation_date = f.creation_date.clone();
+                        }
+                        if f.mod_date.is_some() {
+                            created.mod_date = f.mod_date.clone();
+                        }
+                    }
+                    id_map.insert(f.id, created_id);
+                    queue.push(f.id);
+                }
+            }
+        }
+
+        // Copy files in display order into their remapped folders, preserving metadata & thumbnails.
+        let mut ordered: Vec<&PortfolioFile> = other.files.iter().collect();
+        ordered.sort_by(|a, b| {
+            a.order
+                .partial_cmp(&b.order)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.name.cmp(&b.name))
+        });
+
+        let mut next_order = self
+            .files
+            .iter()
+            .map(|f| f.order)
+            .fold(-1.0_f64, f64::max)
+            + 1.0;
+
+        let mut added_names = Vec::with_capacity(ordered.len());
+        let mut converted_images = 0usize;
+        for f in ordered {
+            let dest_folder = *id_map.get(&f.folder_id).unwrap_or(&import_root_id);
+            let mut cloned = f.clone();
+            if convert_images_to_pdf && is_convertible_image(&f.name, &f.data) {
+                let (pdf_name, pdf_bytes) =
+                    image_to_pdf(&f.name, &f.data, &f.creation_date, &f.mod_date)?;
+                cloned.name = self.make_unique_name(&pdf_name, dest_folder, true);
+                cloned.mime_type = "application/pdf".into();
+                cloned.md5_checksum = compute_md5_hex(&pdf_bytes);
+                cloned.data = pdf_bytes;
+                cloned.compressed_size = None;
+                cloned.thumbnail = None;
+                converted_images += 1;
+            } else {
+                cloned.name = self.make_unique_name(&f.name, dest_folder, true);
+            }
+            cloned.name_tree_key = None;
+            cloned.folder_id = dest_folder;
+            cloned.order = next_order;
+            cloned.has_ci = true;
+            next_order += 1.0;
+            let key = cloned.embedded_key();
+            added_names.push(cloned.name.clone());
+            self.files.push(cloned);
+            if self.initial_document.is_none() {
+                self.initial_document = Some(key);
+            }
+        }
+
+        Ok((added_names, converted_images))
     }
 }
 
