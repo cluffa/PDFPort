@@ -39,6 +39,7 @@ function refreshState() {
   if (selectedFileKey && !state.files.some((f) => f.key === selectedFileKey)) {
     selectedFileKey = null;
   }
+  document.body.classList.toggle("no-subfolders", state.folders.length <= 1);
   renderFolders();
   renderSettings();
   renderFiles();
