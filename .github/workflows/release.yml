@@ -54,15 +54,17 @@ jobs:
             cli_bin: target/x86_64-pc-windows-msvc/release/pdfport.exe
             cli_asset: pdfport-cli-windows-x86_64.exe
             cli_rustflags: "-C target-feature=+crt-static"
+            package_macos: false
             linux_deps: false
-          - label: macOS arm64
+          - label: macOS Apple Silicon (arm64)
             os: macos-latest
             target: aarch64-apple-darwin
             gui_bin: target/aarch64-apple-darwin/release/PdfPort
-            gui_asset: PdfPort-macos-arm64
+            gui_asset: PdfPort-macos-arm64.dmg
             cli_bin: target/aarch64-apple-darwin/release/pdfport
             cli_asset: pdfport-cli-macos-arm64
             cli_rustflags: ""
+            package_macos: true
             linux_deps: false
           - label: Linux x86_64
             os: ubuntu-latest
@@ -72,6 +74,7 @@ jobs:
             cli_bin: target/x86_64-unknown-linux-gnu/release/pdfport
             cli_asset: pdfport-cli-linux-x86_64
             cli_rustflags: ""
+            package_macos: false
             linux_deps: true
 
     steps:
@@ -102,7 +105,17 @@ jobs:
           RUSTFLAGS: ${{ matrix.cli_rustflags }}
         run: cargo build --release -p pdfport-cli --target ${{ matrix.target }}
 
-      - name: Stage release assets
+      - name: Package macOS .app & .dmg
+        if: ${{ matrix.package_macos }}
+        shell: bash
+        run: |
+          chmod +x scripts/package_macos.sh
+          ./scripts/package_macos.sh "${{ matrix.gui_bin }}" dist "${{ matrix.gui_asset }}"
+          cp "${{ matrix.cli_bin }}" "dist/${{ matrix.cli_asset }}"
+          rm -rf dist/PdfPort.app
+
+      - name: Stage release assets (Windows / Linux)
+        if: ${{ !matrix.package_macos }}
         shell: bash
         run: |
           mkdir -p dist

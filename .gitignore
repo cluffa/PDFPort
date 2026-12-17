@@ -1,4 +1,5 @@
 /target/
+/dist/
 web/pkg/
 .DS_Store
 **/.DS_Store
