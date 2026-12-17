@@ -192,6 +192,11 @@ body {
   border-color: var(--danger);
 }
 
+.btn-svg {
+  flex-shrink: 0;
+  display: block;
+}
+
 .btn-github {
   text-decoration: none;
 }
@@ -201,8 +206,6 @@ body {
 }
 .btn-settings {
   padding: 5px 8px;
-  font-size: 14px;
-  line-height: 1;
 }
 .settings-popover {
   position: absolute;
@@ -819,6 +822,7 @@ body.is-resizing.layout-stacked {
   cursor: default;
 }
 .pdf-body {
+  position: relative;
   display: flex;
   width: 100%;
   height: 100%;
@@ -1187,7 +1191,7 @@ body.layout-stacked .inspector-panel {
     display: none;
   }
   .topbar .btn {
-    padding: 4px 8px;
+    padding: 5px 9px;
     font-size: 11px;
   }
   .workspace,
@@ -1214,10 +1218,40 @@ body.layout-stacked .inspector-panel {
   }
 }
 
-@media (max-width: 680px) {
-  .workspace-splitter {
-    display: none !important;
+@media (max-width: 900px) {
+  .file-table th.col-md5,
+  .file-table td.col-md5 {
+    display: none;
   }
+}
+
+/* Narrow windows & tablets: compact icon top bar + vertical stacked workspace */
+@media (max-width: 760px) {
+  .topbar {
+    padding: 6px 10px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .toolbar {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .topbar .btn-secondary .btn-label {
+    display: none;
+  }
+  .topbar .btn-secondary {
+    padding: 6px 7px;
+  }
+  .topbar .btn-export {
+    padding: 5px 9px;
+  }
+  .file-table th.col-type,
+  .file-table td.col-type {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
   .workspace,
   body.simple-view .workspace,
   body.layout-side .workspace,
@@ -1225,22 +1259,125 @@ body.layout-stacked .inspector-panel {
   body.layout-stacked .workspace,
   body.layout-stacked.simple-view .workspace {
     grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-rows: auto minmax(0, 1fr) minmax(240px, 42%) !important;
+    grid-template-rows: auto minmax(120px, 1fr) 8px var(--inspector-height, 52%) !important;
   }
   body.simple-view.no-subfolders .workspace,
   body.layout-side.simple-view.no-subfolders .workspace,
   body.layout-stacked.simple-view.no-subfolders .workspace {
     grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-rows: minmax(0, 1fr) minmax(240px, 42%) !important;
+    grid-template-rows: minmax(120px, 1fr) 8px var(--inspector-height, 52%) !important;
   }
+  .workspace-splitter,
+  body.layout-side .workspace-splitter {
+    grid-column: 1 / -1 !important;
+    cursor: row-resize !important;
+  }
+  .workspace-splitter::after,
+  body.layout-side .workspace-splitter::after {
+    width: 40px !important;
+    height: 2px !important;
+  }
+  /* Compact single-row horizontal folder pill strip on narrow screens */
   .sidebar {
     border-right: none;
     border-bottom: 1px solid var(--grid-border);
-    max-height: 150px;
+    overflow: hidden;
   }
-  .inspector-panel {
+  .sidebar .panel-section.advanced-only {
+    display: none !important;
+  }
+  .sidebar .panel-section {
+    padding: 6px 10px;
+    border-bottom: none;
+  }
+  .sidebar .section-header {
+    margin-bottom: 4px;
+  }
+  .folder-tree {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 5px;
+    padding-bottom: 2px;
+  }
+  .folder-item {
+    padding: 4px 8px !important;
+    flex-shrink: 0;
+    background: var(--panel-bg);
+    border-color: var(--grid-border);
+    font-size: 12px;
+  }
+  .inspector-panel,
+  body.layout-side .inspector-panel {
     grid-column: 1 !important;
     border-left: none !important;
-    border-top: 1px solid var(--grid-border) !important;
+    border-top: none !important;
+  }
+  .drop-hint {
+    display: none;
+  }
+  .files-header {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .files-actions {
+    flex: 1;
+    gap: 6px;
+  }
+  .files-actions .toggle-opt {
+    display: none;
+  }
+  .files-actions input[type="search"] {
+    flex: 1;
+    min-width: 90px;
+    width: auto;
+  }
+  .file-table th,
+  .file-table td {
+    padding: 6px 7px;
+  }
+  .tab-content {
+    padding: 8px 10px;
+  }
+  .preview-container {
+    gap: 6px;
+  }
+  .preview-bar .btn-label {
+    display: none;
+  }
+  .preview-stage {
+    min-height: 160px;
+  }
+  .meta-editor {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .pdf-sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 155px;
+    z-index: 6;
+    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.24);
+  }
+}
+
+@media (max-width: 440px) {
+  .topbar .btn-export .btn-label {
+    display: none;
+  }
+  .topbar .btn-export {
+    padding: 6px 8px;
+  }
+  .brand h1 {
+    font-size: 13px;
+  }
+  .logo {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
   }
 }

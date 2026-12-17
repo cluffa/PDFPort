@@ -26,11 +26,15 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
-      - name: Install wasm-pack
-        uses: jetli/wasm-pack-action@v0.4.0
+      - name: Install wasm-pack v0.15.2
+        run: |
+          curl -fsSL https://github.com/rustwasm/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-unknown-linux-musl.tar.gz \
+            | tar -xz -C /tmp
+          install -m 755 /tmp/wasm-pack-v0.15.2-x86_64-unknown-linux-musl/wasm-pack /usr/local/bin/wasm-pack
+          wasm-pack --version
 
       - name: Build WASM bundle for desktop GUI
-        run: wasm-pack build crates/pdfport-wasm --target web --out-dir ../../web/pkg --release --no-opt
+        run: wasm-pack build crates/pdfport-wasm --target web --out-dir ../../web/pkg --release
 
       - name: Upload web/pkg artifact
         uses: actions/upload-artifact@v4

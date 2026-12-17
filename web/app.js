@@ -175,9 +175,9 @@ function renderFiles() {
         ${isInit ? `<span class="badge badge-init">Initial</span>` : ""}
         ${f.description ? `<div class="file-desc-sub">${escapeHtml(f.description)}</div>` : ""}
       </td>
-      <td class="advanced-only"><span class="badge">${escapeHtml(f.mime_type)}</span></td>
+      <td class="advanced-only col-type"><span class="badge">${escapeHtml(f.mime_type)}</span></td>
       <td class="mono">${formatBytes(f.size)}</td>
-      <td class="mono advanced-only">${escapeHtml(f.md5_checksum.slice(0, 8))}</td>
+      <td class="mono advanced-only col-md5">${escapeHtml(f.md5_checksum.slice(0, 8))}</td>
       <td class="col-actions">
         <span class="btn-icon act-drag" draggable="true" role="button" tabindex="0" title="Drag to reorder" aria-label="Drag to reorder">⋮⋮</span>
         <button class="btn-icon act-dl" title="Download">↓</button>
@@ -1058,6 +1058,7 @@ function scheduleActivePdfRefit(delayMs = 80) {
 }
 
 function isStackedLayoutActive() {
+  if (window.innerWidth <= 720) return true;
   if (document.body.classList.contains("layout-stacked")) return true;
   if (document.body.classList.contains("layout-side")) return false;
   return window.innerWidth <= 1050;
