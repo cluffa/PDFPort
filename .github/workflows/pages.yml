@@ -35,7 +35,7 @@ jobs:
         uses: jetli/wasm-pack-action@v0.4.0
 
       - name: Build WASM web bundle
-        run: wasm-pack build crates/pdfport-wasm --target web --out-dir ../../web/pkg --release
+        run: wasm-pack build crates/pdfport-wasm --target web --out-dir ../../web/pkg --release --no-opt
 
       - name: Assemble static site artifact
         run: |

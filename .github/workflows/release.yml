@@ -30,7 +30,7 @@ jobs:
         uses: jetli/wasm-pack-action@v0.4.0
 
       - name: Build WASM bundle for desktop GUI
-        run: wasm-pack build crates/pdfport-wasm --target web --out-dir ../../web/pkg --release
+        run: wasm-pack build crates/pdfport-wasm --target web --out-dir ../../web/pkg --release --no-opt
 
       - name: Upload web/pkg artifact
         uses: actions/upload-artifact@v4
