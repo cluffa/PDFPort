@@ -15,3 +15,6 @@ tao = "0.34"
 tiny_http = "0.12"
 uuid = { version = "1", features = ["v4"] }
 wry = "0.53"
+
+[build-dependencies]
+flate2 = "1"

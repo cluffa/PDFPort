@@ -276,9 +276,34 @@ function reorderVisibleFiles(sourceKey, targetKey, insertAfter) {
   }
 }
 
+function cancelEntryRenderTasks(entry) {
+  if (!entry) return;
+  if (entry.pageObserver) {
+    entry.pageObserver.disconnect();
+    entry.pageObserver = null;
+  }
+  if (entry.activeRenderTasks) {
+    for (const task of entry.activeRenderTasks) {
+      try {
+        task.cancel();
+      } catch {}
+    }
+    entry.activeRenderTasks.clear();
+  }
+}
+
 function disposePreviewEntry(entry) {
   if (!entry) return;
   entry.renderVersion = (entry.renderVersion || 0) + 1;
+  cancelEntryRenderTasks(entry);
+  if (entry.thumbObserver) {
+    entry.thumbObserver.disconnect();
+    entry.thumbObserver = null;
+  }
+  if (entry.zoomDebounceTimer) {
+    clearTimeout(entry.zoomDebounceTimer);
+    entry.zoomDebounceTimer = null;
+  }
   entry.slot.remove();
   if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
   if (entry.pdfDoc) {
@@ -363,12 +388,25 @@ function scrollToPdfPage(entry, pageNum) {
 async function renderPdfThumbnails(entry) {
   if (!entry.pdfDoc || !entry.thumbsPane || entry.thumbsRendered || entry.thumbsRendering) return;
   entry.thumbsRendering = true;
-  const version = entry.renderVersion;
   const pdfDoc = entry.pdfDoc;
   const numPages = pdfDoc.numPages;
 
+  const firstPage = await pdfDoc.getPage(1);
+  if (!entry.pdfDoc) {
+    entry.thumbsRendering = false;
+    return;
+  }
+  const firstVp = firstPage.getViewport({ scale: 1 });
+  const thumbMaxW = 126;
+  const estScale = Math.min(0.45, thumbMaxW / firstVp.width);
+  const estW = Math.max(1, Math.floor(firstVp.width * estScale));
+  const estH = Math.max(1, Math.floor(firstVp.height * estScale));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
   entry.thumbsPane.innerHTML = "";
-  const items = [];
+  const frag = document.createDocumentFragment();
+  const thumbSlots = new Map();
+
   for (let p = 1; p <= numPages; p++) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -376,48 +414,77 @@ async function renderPdfThumbnails(entry) {
     btn.dataset.page = String(p);
     btn.title = `Go to page ${p}`;
     const canvas = document.createElement("canvas");
+    canvas.style.width = `${estW}px`;
+    canvas.style.height = `${estH}px`;
     const label = document.createElement("span");
     label.className = "pdf-thumb-label";
     label.textContent = String(p);
     btn.appendChild(canvas);
     btn.appendChild(label);
     btn.addEventListener("click", () => scrollToPdfPage(entry, p));
-    entry.thumbsPane.appendChild(btn);
-    items.push({ pageNum: p, canvas });
+    frag.appendChild(btn);
+    thumbSlots.set(btn, { pageNum: p, canvas, rendered: false, rendering: false });
   }
+  entry.thumbsPane.appendChild(frag);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const thumbMaxW = 126;
-
-  try {
-    for (const item of items) {
-      if (!entry.pdfDoc) return;
-      const page = await pdfDoc.getPage(item.pageNum);
+  const drawThumb = async (slot) => {
+    if (slot.rendered || slot.rendering || !entry.pdfDoc) return;
+    slot.rendering = true;
+    try {
+      const page = slot.pageNum === 1 ? firstPage : await pdfDoc.getPage(slot.pageNum);
       if (!entry.pdfDoc) return;
       const baseVp = page.getViewport({ scale: 1 });
       const scale = Math.min(0.45, thumbMaxW / baseVp.width);
       const vp = page.getViewport({ scale });
       const cssW = Math.max(1, Math.floor(vp.width));
       const cssH = Math.max(1, Math.floor(vp.height));
-      item.canvas.width = Math.max(1, Math.floor(vp.width * dpr));
-      item.canvas.height = Math.max(1, Math.floor(vp.height * dpr));
-      item.canvas.style.width = `${cssW}px`;
-      item.canvas.style.height = `${cssH}px`;
-      const ctx = item.canvas.getContext("2d", { alpha: false });
+      slot.canvas.width = Math.max(1, Math.floor(vp.width * dpr));
+      slot.canvas.height = Math.max(1, Math.floor(vp.height * dpr));
+      slot.canvas.style.width = `${cssW}px`;
+      slot.canvas.style.height = `${cssH}px`;
+      const ctx = slot.canvas.getContext("2d", { alpha: false });
       await page.render({
         canvasContext: ctx,
         viewport: vp,
         transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
       }).promise;
+      slot.rendered = true;
+    } catch {
+      // ignore cancelled thumbnail renders
+    } finally {
+      slot.rendering = false;
     }
-    if (entry.pdfDoc && version <= entry.renderVersion) {
-      entry.thumbsRendered = true;
+  };
+
+  if (entry.thumbObserver) entry.thumbObserver.disconnect();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const io of entries) {
+        if (!io.isIntersecting) continue;
+        const slot = thumbSlots.get(io.target);
+        if (slot) {
+          observer.unobserve(io.target);
+          drawThumb(slot);
+        }
+      }
+    },
+    { root: entry.thumbsPane, rootMargin: "220px 0px" }
+  );
+  entry.thumbObserver = observer;
+
+  // Render first 4 thumbnails immediately; lazily render the rest as the user scrolls
+  let idx = 0;
+  for (const [btn, slot] of thumbSlots.entries()) {
+    if (idx < 4) {
+      drawThumb(slot);
+    } else {
+      observer.observe(btn);
     }
-  } catch {
-    // ignore cancelled thumbnail renders
-  } finally {
-    entry.thumbsRendering = false;
+    idx++;
   }
+
+  entry.thumbsRendered = true;
+  entry.thumbsRendering = false;
 }
 
 function countOutlineItems(items) {
@@ -504,12 +571,23 @@ function updateVisiblePdfPage(entry) {
 function attachPdfInteractions(entry) {
   const scroller = entry.scroller;
   let panState = null;
+  let scrollRafPending = false;
 
-  scroller.addEventListener("scroll", () => {
-    entry.scrollTop = scroller.scrollTop;
-    entry.scrollLeft = scroller.scrollLeft;
-    updateVisiblePdfPage(entry);
-  });
+  scroller.addEventListener(
+    "scroll",
+    () => {
+      entry.scrollTop = scroller.scrollTop;
+      entry.scrollLeft = scroller.scrollLeft;
+      if (!scrollRafPending) {
+        scrollRafPending = true;
+        requestAnimationFrame(() => {
+          scrollRafPending = false;
+          updateVisiblePdfPage(entry);
+        });
+      }
+    },
+    { passive: true }
+  );
 
   scroller.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -545,7 +623,7 @@ function attachPdfInteractions(entry) {
   scroller.addEventListener("pointerup", endPan);
   scroller.addEventListener("pointercancel", endPan);
 
-  // Ctrl/Cmd + scroll wheel (and trackpad pinch) zooms the PDF canvas smoothly
+  // Ctrl/Cmd + scroll wheel (and trackpad pinch) zooms the PDF canvas smoothly with coalescing
   scroller.addEventListener(
     "wheel",
     (e) => {
@@ -556,7 +634,14 @@ function attachPdfInteractions(entry) {
       const nextScale = Math.min(4.0, Math.max(0.35, baseScale * factor));
       entry.zoomMode = "custom";
       entry.scale = nextScale;
-      renderPdfPages(entry);
+      if (activePreviewEntry === entry) {
+        updatePdfToolbar(entry);
+      }
+      if (entry.zoomDebounceTimer) clearTimeout(entry.zoomDebounceTimer);
+      entry.zoomDebounceTimer = setTimeout(() => {
+        entry.zoomDebounceTimer = null;
+        renderPdfPages(entry);
+      }, 45);
     },
     { passive: false }
   );
@@ -565,9 +650,17 @@ function attachPdfInteractions(entry) {
 async function renderPdfPages(entry) {
   if (!entry.pdfDoc) return;
   const version = ++entry.renderVersion;
+  cancelEntryRenderTasks(entry);
+
   const pdfDoc = entry.pdfDoc;
   const numPages = pdfDoc.numPages;
   entry.numPages = numPages;
+
+  // Preserve vertical scroll progress across zooms/refits
+  const prevScrollRatio =
+    entry.scroller && entry.scroller.scrollHeight > entry.scroller.clientHeight
+      ? entry.scroller.scrollTop / entry.scroller.scrollHeight
+      : 0;
 
   const firstPage = await pdfDoc.getPage(1);
   if (version !== entry.renderVersion) return;
@@ -586,42 +679,99 @@ async function renderPdfPages(entry) {
   }
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const estVp = firstPage.getViewport({ scale });
+  const estW = Math.max(1, Math.floor(estVp.width));
+  const estH = Math.max(1, Math.floor(estVp.height));
+
   const frag = document.createDocumentFragment();
-  const pageSlots = [];
+  const pageSlots = new Map();
 
   for (let p = 1; p <= numPages; p++) {
     const wrap = document.createElement("div");
     wrap.className = "pdf-page-wrap";
+    wrap.style.width = `${estW}px`;
+    wrap.style.height = `${estH}px`;
     const canvas = document.createElement("canvas");
+    canvas.style.width = `${estW}px`;
+    canvas.style.height = `${estH}px`;
     wrap.appendChild(canvas);
     frag.appendChild(wrap);
-    pageSlots.push({ pageNum: p, wrap, canvas });
+    pageSlots.set(wrap, { pageNum: p, wrap, canvas, rendered: false, rendering: false });
   }
 
   entry.pagesWrap.innerHTML = "";
   entry.pagesWrap.appendChild(frag);
 
-  for (const ps of pageSlots) {
-    if (version !== entry.renderVersion) return;
-    const page = ps.pageNum === 1 ? firstPage : await pdfDoc.getPage(ps.pageNum);
-    if (version !== entry.renderVersion) return;
+  if (prevScrollRatio > 0 && entry.scroller) {
+    entry.scroller.scrollTop = Math.round(prevScrollRatio * entry.scroller.scrollHeight);
+  }
 
-    const viewport = page.getViewport({ scale });
-    const cssW = Math.floor(viewport.width);
-    const cssH = Math.floor(viewport.height);
-    ps.wrap.style.width = `${cssW}px`;
-    ps.wrap.style.height = `${cssH}px`;
-    ps.canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
-    ps.canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
-    ps.canvas.style.width = `${cssW}px`;
-    ps.canvas.style.height = `${cssH}px`;
+  if (!entry.activeRenderTasks) entry.activeRenderTasks = new Set();
 
-    const ctx = ps.canvas.getContext("2d", { alpha: false });
-    await page.render({
-      canvasContext: ctx,
-      viewport,
-      transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
-    }).promise;
+  const drawPage = async (ps) => {
+    if (ps.rendered || ps.rendering || version !== entry.renderVersion || !entry.pdfDoc) return;
+    ps.rendering = true;
+    try {
+      const page = ps.pageNum === 1 ? firstPage : await pdfDoc.getPage(ps.pageNum);
+      if (version !== entry.renderVersion || !entry.pdfDoc) return;
+
+      const viewport = page.getViewport({ scale });
+      const cssW = Math.max(1, Math.floor(viewport.width));
+      const cssH = Math.max(1, Math.floor(viewport.height));
+      ps.wrap.style.width = `${cssW}px`;
+      ps.wrap.style.height = `${cssH}px`;
+      ps.canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
+      ps.canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
+      ps.canvas.style.width = `${cssW}px`;
+      ps.canvas.style.height = `${cssH}px`;
+
+      const ctx = ps.canvas.getContext("2d", { alpha: false });
+      const task = page.render({
+        canvasContext: ctx,
+        viewport,
+        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+      });
+      entry.activeRenderTasks.add(task);
+      try {
+        await task.promise;
+        if (version === entry.renderVersion) {
+          ps.rendered = true;
+        }
+      } finally {
+        entry.activeRenderTasks.delete(task);
+      }
+    } catch {
+      // ignore cancelled page renders
+    } finally {
+      ps.rendering = false;
+    }
+  };
+
+  // Lazily render pages as they enter the scroll viewport (+450px lookahead)
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (version !== entry.renderVersion) return;
+      for (const io of entries) {
+        if (!io.isIntersecting) continue;
+        const ps = pageSlots.get(io.target);
+        if (ps) {
+          observer.unobserve(io.target);
+          drawPage(ps);
+        }
+      }
+    },
+    { root: entry.scroller, rootMargin: "450px 0px" }
+  );
+  entry.pageObserver = observer;
+
+  // Always eagerly render the current visible page (and page 1 for instant pre-warmed switching)
+  const eagerPages = new Set([1, entry.currentPage || 1, Math.min(numPages, (entry.currentPage || 1) + 1)]);
+  for (const [wrap, ps] of pageSlots.entries()) {
+    if (eagerPages.has(ps.pageNum)) {
+      drawPage(ps);
+    } else {
+      observer.observe(wrap);
+    }
   }
 
   if (version === entry.renderVersion && activePreviewEntry === entry) {
@@ -971,10 +1121,14 @@ function downloadEmbeddedFile(file) {
   downloadBlob(bytes, file.name, file.mime_type || "application/octet-stream");
 }
 
+let deferredInstallPrompt = null;
+let launchedWithExternalFile = false;
+
 async function openPortfolioBytes(bytes, name) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   try {
     clearPreviewCache();
-    portfolio = WasmPortfolio.from_bytes(new Uint8Array(bytes));
+    portfolio = WasmPortfolio.from_bytes(data);
     currentFilename = name || "Portfolio.pdf";
     activeFolderId = 0;
     selectedFileKey = null;
@@ -986,6 +1140,33 @@ async function openPortfolioBytes(bytes, name) {
     }
     showToast(`Opened ${currentFilename} (${state.files.length} files)`);
   } catch (err) {
+    // If a regular (non-portfolio) PDF was opened via Open With / default handler, view it cleanly
+    const isPdfHeader =
+      data.length >= 5 &&
+      data[0] === 0x25 &&
+      data[1] === 0x50 &&
+      data[2] === 0x44 &&
+      data[3] === 0x46 &&
+      data[4] === 0x2d;
+    if (isPdfHeader) {
+      try {
+        clearPreviewCache();
+        portfolio = new WasmPortfolio();
+        currentFilename = name || "Document.pdf";
+        portfolio.add_file(currentFilename, data, 0, "", true, false, false);
+        activeFolderId = 0;
+        refreshState();
+        if (state.files.length > 0) {
+          selectedFileKey = state.files[0].key;
+          renderFiles();
+          renderPreview();
+        }
+        showToast(`Opened regular PDF "${currentFilename}"`);
+        return;
+      } catch {
+        // fall through to error toast
+      }
+    }
     showToast(`Failed to open PDF Portfolio: ${err}`);
   }
 }
@@ -1224,6 +1405,7 @@ function applyAccentColor(hex, presetName = null) {
 
   const picker = $("custom-accent-input");
   if (picker) picker.value = currentAccentHex;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", currentAccentHex);
 
   document.querySelectorAll(".swatch-btn").forEach((btn) => {
     btn.classList.toggle("active", Boolean(presetName && btn.dataset.accent === presetName));
@@ -1252,6 +1434,113 @@ function setDarkMode(enabled) {
     localStorage.setItem("pdfport_dark_mode", enabled ? "1" : "0");
   } catch {
     // ignore storage errors
+  }
+}
+
+function updatePwaInstallUi() {
+  const btn = $("btn-install-pwa");
+  const hint = $("pwa-install-hint");
+  if (!btn || !hint) return;
+
+  if (window.__PDFPORT_DESKTOP_TOKEN__) {
+    btn.textContent = "Desktop App Ready";
+    btn.disabled = true;
+    hint.textContent =
+      "Right-click any .pdf in Windows → Open with → Choose another app → PdfPort → Always.";
+    return;
+  }
+
+  const isStandalone =
+    window.matchMedia?.("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+
+  if (isStandalone) {
+    btn.textContent = "Installed as App ✓";
+    btn.disabled = true;
+    hint.textContent =
+      "Registered with Chrome/Edge. In Windows, right-click any .pdf → Open with → PdfPort → Always.";
+  } else if (deferredInstallPrompt) {
+    btn.textContent = "Install as PDF Handler";
+    btn.disabled = false;
+    hint.textContent =
+      "Installs PdfPort via Chrome/Edge so Windows can set it as your default .pdf app.";
+  } else {
+    btn.textContent = "How to Set as Default…";
+    btn.disabled = false;
+    hint.textContent =
+      "In Chrome or Edge, click the address-bar Install icon to register PdfPort for .pdf files.";
+  }
+}
+
+function wirePwaFileHandling() {
+  if (!window.__PDFPORT_DESKTOP_TOKEN__ && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updatePwaInstallUi();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    updatePwaInstallUi();
+    showToast("Installed! Right-click any .pdf in Windows → Open with → PdfPort → Always");
+  });
+
+  $("btn-install-pwa")?.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      try {
+        await deferredInstallPrompt.userChoice;
+      } catch {}
+      deferredInstallPrompt = null;
+      updatePwaInstallUi();
+    } else {
+      showToast("In Chrome/Edge, install this page as an App, then set PdfPort under Windows Open With");
+    }
+  });
+
+  updatePwaInstallUi();
+
+  // Handle files opened via Chrome/Edge PWA file_handlers (Windows "Open with → PdfPort")
+  if ("launchQueue" in window && typeof window.launchQueue.setConsumer === "function") {
+    window.launchQueue.setConsumer(async (launchParams) => {
+      if (!launchParams?.files?.length) return;
+      launchedWithExternalFile = true;
+      try {
+        const firstHandle = launchParams.files[0];
+        const firstFile = await firstHandle.getFile();
+        await openPortfolioBytes(await firstFile.arrayBuffer(), firstFile.name);
+        if (launchParams.files.length > 1) {
+          const extras = [];
+          for (let i = 1; i < launchParams.files.length; i++) {
+            extras.push(await launchParams.files[i].getFile());
+          }
+          await addFilesToCurrentFolder(extras);
+        }
+      } catch (err) {
+        showToast(`Failed to open launched file: ${err}`);
+      }
+    });
+  }
+}
+
+async function tryLoadDesktopInitialFile() {
+  if (!window.__PDFPORT_DESKTOP_TOKEN__ || !window.__PDFPORT_INITIAL_FILE__) {
+    return false;
+  }
+  try {
+    const resp = await fetch("/__initial.pdf", {
+      headers: { "X-PdfPort-Token": window.__PDFPORT_DESKTOP_TOKEN__ },
+    });
+    if (!resp.ok) return false;
+    const buf = await resp.arrayBuffer();
+    await openPortfolioBytes(buf, window.__PDFPORT_INITIAL_FILE__);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -1464,6 +1753,7 @@ function wireEvents() {
 
   wireWorkspaceSplitter();
   wireSettingsMenu();
+  wirePwaFileHandling();
 
   $("btn-save-meta").addEventListener("click", () => {
     const f = state.files.find((x) => x.key === selectedFileKey);
@@ -1553,10 +1843,15 @@ async function main() {
   } catch {
     setLayoutMode(window.innerWidth > 850 ? "side" : "stacked");
   }
-  if (await tryLoadSamplePortfolio()) {
+  if (await tryLoadDesktopInitialFile()) {
     return;
   }
-  refreshState();
+  if (!launchedWithExternalFile && (await tryLoadSamplePortfolio())) {
+    return;
+  }
+  if (!launchedWithExternalFile) {
+    refreshState();
+  }
 }
 
 main();

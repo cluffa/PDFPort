@@ -306,6 +306,15 @@ body {
   background: transparent;
   cursor: pointer;
 }
+.btn-install-pwa {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.settings-hint {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
 
 .btn-sm { padding: 4px 9px; font-size: 11px; }
 

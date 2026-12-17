@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#107c41" />
   <title>PdfPort — Adobe PDF Portfolio Viewer, Editor &amp; Inspector</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -112,6 +115,15 @@
               <span>Custom</span>
               <input id="custom-accent-input" type="color" value="#107c41" />
             </label>
+          </div>
+          <div class="settings-section" id="pwa-settings-section">
+            <div class="settings-title">Windows / Browser Default</div>
+            <button type="button" id="btn-install-pwa" class="btn btn-sm btn-secondary btn-install-pwa">
+              Install as PDF Handler
+            </button>
+            <div id="pwa-install-hint" class="settings-hint">
+              Install via Chrome or Edge to register PdfPort in Windows “Open with” for .pdf files.
+            </div>
           </div>
         </div>
       </div>

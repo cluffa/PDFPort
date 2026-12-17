@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::thread;
+use std::{path::PathBuf, thread};
 use tao::{
     dpi::LogicalSize,
     event::{Event, WindowEvent},
@@ -11,16 +11,25 @@ use tiny_http::{Header, Method, Response, Server, StatusCode};
 use uuid::Uuid;
 use wry::WebViewBuilder;
 
-const INDEX_HTML: &str = include_str!("../../../web/index.html");
-const STYLES_CSS: &[u8] = include_bytes!("../../../web/styles.css");
-const APP_JS: &[u8] = include_bytes!("../../../web/app.js");
-const PDFJS_LIB: &[u8] = include_bytes!("../../../web/vendor/pdf.min.js");
-const PDFJS_WORKER: &[u8] = include_bytes!("../../../web/vendor/pdf.worker.min.js");
-const WASM_JS: &[u8] = include_bytes!("../../../web/pkg/pdfport_wasm.js");
-const WASM_BIN: &[u8] = include_bytes!("../../../web/pkg/pdfport_wasm_bg.wasm");
-const SAMPLE_PDF: &[u8] = include_bytes!("../../../fixtures/NestedFoldersUI.pdf");
+const INDEX_HTML_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/index.html.gz"));
+const STYLES_CSS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/styles.css.gz"));
+const APP_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app.js.gz"));
+const PDFJS_LIB_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdf.min.js.gz"));
+const PDFJS_WORKER_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdf.worker.min.js.gz"));
+const WASM_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdfport_wasm.js.gz"));
+const WASM_BIN_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdfport_wasm_bg.wasm.gz"));
+const SAMPLE_PDF_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sample.pdf.gz"));
 
 fn main() -> wry::Result<()> {
+    let initial_file = std::env::args_os()
+        .nth(1)
+        .map(PathBuf::from)
+        .filter(|p| p.is_file());
+    let initial_name = initial_file
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned());
+
     let token = Uuid::new_v4().to_string();
     let server = Server::http("127.0.0.1:0").expect("bind local embedded HTTP server");
     let port = server
@@ -30,7 +39,8 @@ fn main() -> wry::Result<()> {
         .port();
 
     let server_token = token.clone();
-    thread::spawn(move || serve_embedded_ui(server, server_token));
+    let server_initial_file = initial_file.clone();
+    thread::spawn(move || serve_embedded_ui(server, server_token, server_initial_file));
 
     let url = format!("http://127.0.0.1:{port}/");
     let event_loop = EventLoop::new();
@@ -41,7 +51,12 @@ fn main() -> wry::Result<()> {
         .build(&event_loop)
         .expect("create desktop window");
 
-    let init_script = format!("window.__PDFPORT_DESKTOP_TOKEN__ = {token:?};");
+    let init_script = match initial_name {
+        Some(name) => format!(
+            "window.__PDFPORT_DESKTOP_TOKEN__ = {token:?}; window.__PDFPORT_INITIAL_FILE__ = {name:?};"
+        ),
+        None => format!("window.__PDFPORT_DESKTOP_TOKEN__ = {token:?};"),
+    };
     let _webview = WebViewBuilder::new()
         .with_initialization_script(&init_script)
         .with_url(&url)
@@ -59,13 +74,32 @@ fn main() -> wry::Result<()> {
     });
 }
 
-fn serve_embedded_ui(server: Server, expected_token: String) {
+fn serve_embedded_ui(server: Server, expected_token: String, initial_file: Option<PathBuf>) {
     for mut request in server.incoming_requests() {
         let raw_url = request.url().to_string();
         let (path, query) = match raw_url.split_once('?') {
             Some((p, q)) => (p, q),
             None => (raw_url.as_str(), ""),
         };
+
+        if *request.method() == Method::Get && path == "/__initial.pdf" {
+            let auth_ok = request.headers().iter().any(|h| {
+                h.field.equiv("X-PdfPort-Token") && h.value.as_str() == expected_token
+            });
+            if !auth_ok {
+                let _ = request.respond(Response::from_string("forbidden").with_status_code(StatusCode(403)));
+                continue;
+            }
+            if let Some(ref file_path) = initial_file
+                && let Ok(data) = std::fs::read(file_path)
+            {
+                let ct = Header::from_bytes("Content-Type", "application/pdf").unwrap();
+                let _ = request.respond(Response::from_data(data).with_header(ct));
+            } else {
+                let _ = request.respond(Response::from_string("not found").with_status_code(StatusCode(404)));
+            }
+            continue;
+        }
 
         if *request.method() == Method::Post && path == "/__save" {
             let auth_ok = request.headers().iter().any(|h| {
@@ -90,22 +124,25 @@ fn serve_embedded_ui(server: Server, expected_token: String) {
         }
 
         let (bytes, content_type): (&[u8], &str) = match path {
-            "/" | "/index.html" => (INDEX_HTML.as_bytes(), "text/html; charset=utf-8"),
-            "/styles.css" => (STYLES_CSS, "text/css; charset=utf-8"),
-            "/app.js" => (APP_JS, "application/javascript; charset=utf-8"),
-            "/vendor/pdf.min.js" => (PDFJS_LIB, "application/javascript; charset=utf-8"),
-            "/vendor/pdf.worker.min.js" => (PDFJS_WORKER, "application/javascript; charset=utf-8"),
-            "/pkg/pdfport_wasm.js" => (WASM_JS, "application/javascript; charset=utf-8"),
-            "/pkg/pdfport_wasm_bg.wasm" => (WASM_BIN, "application/wasm"),
-            "/sample.pdf" => (SAMPLE_PDF, "application/pdf"),
+            "/" | "/index.html" => (INDEX_HTML_GZ, "text/html; charset=utf-8"),
+            "/styles.css" => (STYLES_CSS_GZ, "text/css; charset=utf-8"),
+            "/app.js" => (APP_JS_GZ, "application/javascript; charset=utf-8"),
+            "/vendor/pdf.min.js" => (PDFJS_LIB_GZ, "application/javascript; charset=utf-8"),
+            "/vendor/pdf.worker.min.js" => (PDFJS_WORKER_GZ, "application/javascript; charset=utf-8"),
+            "/pkg/pdfport_wasm.js" => (WASM_JS_GZ, "application/javascript; charset=utf-8"),
+            "/pkg/pdfport_wasm_bg.wasm" => (WASM_BIN_GZ, "application/wasm"),
+            "/sample.pdf" => (SAMPLE_PDF_GZ, "application/pdf"),
             _ => {
                 let _ = request.respond(Response::from_string("Not found").with_status_code(StatusCode(404)));
                 continue;
             }
         };
 
-        let header = Header::from_bytes("Content-Type", content_type).unwrap();
-        let resp = Response::from_data(bytes).with_header(header);
+        let ct_header = Header::from_bytes("Content-Type", content_type).unwrap();
+        let enc_header = Header::from_bytes("Content-Encoding", "gzip").unwrap();
+        let resp = Response::from_data(bytes)
+            .with_header(ct_header)
+            .with_header(enc_header);
         let _ = request.respond(resp);
     }
 }

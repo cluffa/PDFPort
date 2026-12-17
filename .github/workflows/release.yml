@@ -102,11 +102,13 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Build GUI app (${{ matrix.gui_asset }})
+        env:
+          RUSTFLAGS: "-C strip=symbols"
         run: cargo build --release -p pdfport-gui --target ${{ matrix.target }}
 
       - name: Build CLI binary (${{ matrix.cli_asset }})
         env:
-          RUSTFLAGS: ${{ matrix.cli_rustflags }}
+          RUSTFLAGS: "-C strip=symbols ${{ matrix.cli_rustflags }}"
         run: cargo build --release -p pdfport-cli --target ${{ matrix.target }}
 
       - name: Package macOS .app & .dmg
