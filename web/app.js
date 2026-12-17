@@ -160,9 +160,9 @@ function renderFiles() {
         ${isInit ? `<span class="badge badge-init">Initial</span>` : ""}
         ${f.description ? `<div class="file-desc-sub">${escapeHtml(f.description)}</div>` : ""}
       </td>
-      <td><span class="badge">${escapeHtml(f.mime_type)}</span></td>
+      <td class="advanced-only"><span class="badge">${escapeHtml(f.mime_type)}</span></td>
       <td class="mono">${formatBytes(f.size)}</td>
-      <td class="mono">${escapeHtml(f.md5_checksum.slice(0, 8))}</td>
+      <td class="mono advanced-only">${escapeHtml(f.md5_checksum.slice(0, 8))}</td>
       <td class="col-actions">
         <button class="btn-icon act-dl" title="Download">↓</button>
         <button class="btn-icon act-del" title="Remove">✕</button>
@@ -406,7 +406,32 @@ async function tryLoadSamplePortfolio() {
   return false;
 }
 
+function setSimpleView(enabled) {
+  document.body.classList.toggle("simple-view", enabled);
+  const btn = $("btn-simple-toggle");
+  if (btn) {
+    btn.textContent = enabled ? "Advanced View" : "Simple View";
+    btn.classList.toggle("btn-simple-active", enabled);
+  }
+  if (enabled) {
+    // Ensure Preview tab is visible when switching to Simple View
+    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
+    document.querySelector('.tab[data-tab="preview"]')?.classList.add("active");
+    $("tab-preview")?.classList.add("active");
+  }
+  try {
+    localStorage.setItem("pdfport_simple_view", enabled ? "1" : "0");
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
 function wireEvents() {
+  $("btn-simple-toggle")?.addEventListener("click", () => {
+    setSimpleView(!document.body.classList.contains("simple-view"));
+  });
+
   $("open-portfolio-input").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -554,6 +579,13 @@ async function main() {
   await init();
   portfolio = new WasmPortfolio();
   wireEvents();
+  try {
+    if (localStorage.getItem("pdfport_simple_view") === "1") {
+      setSimpleView(true);
+    }
+  } catch {
+    // ignore
+  }
   if (await tryLoadSamplePortfolio()) {
     return;
   }

@@ -28,11 +28,12 @@
         </svg>
         View Source
       </a>
+      <button id="btn-simple-toggle" class="btn btn-secondary" title="Toggle between Simple and Advanced views">Simple View</button>
       <label class="btn btn-secondary" for="open-portfolio-input">
         Open Portfolio…
         <input id="open-portfolio-input" type="file" accept=".pdf,application/pdf" hidden />
       </label>
-      <button id="btn-load-sample" class="btn btn-secondary">Load Sample</button>
+      <button id="btn-load-sample" class="btn btn-secondary advanced-only">Load Sample</button>
       <button id="btn-new" class="btn btn-secondary">New Empty</button>
       <button id="btn-export" class="btn btn-primary">Export Acrobat PDF</button>
     </div>
@@ -49,7 +50,7 @@
         <div id="folder-tree" class="folder-tree"></div>
       </section>
 
-      <section class="panel-section">
+      <section class="panel-section advanced-only">
         <div class="section-header">
           <h2>Collection Settings</h2>
         </div>
@@ -75,7 +76,7 @@
       <div class="files-header">
         <div class="breadcrumb" id="folder-breadcrumb">/ (Root)</div>
         <div class="files-actions">
-          <label class="toggle-opt" title="Automatically convert JPG, PNG, GIF, BMP, TIFF, and WebP images to PDF when adding">
+          <label class="toggle-opt advanced-only" title="Automatically convert JPG, PNG, GIF, BMP, TIFF, and WebP images to PDF when adding">
             <input id="convert-images-toggle" type="checkbox" checked />
             Convert images to PDF
           </label>
@@ -97,9 +98,9 @@
             <tr>
               <th>#</th>
               <th>Name</th>
-              <th>Type</th>
+              <th class="advanced-only">Type</th>
               <th>Size</th>
-              <th>MD5</th>
+              <th class="advanced-only">MD5</th>
               <th class="col-actions">Actions</th>
             </tr>
           </thead>
@@ -113,7 +114,7 @@
 
     <!-- Right Panel: Preview, Metadata & Raw Object Inspector -->
     <aside class="inspector-panel">
-      <div class="tabs">
+      <div class="tabs advanced-only">
         <button class="tab active" data-tab="preview">Preview &amp; Edit</button>
         <button class="tab" data-tab="schema">Schema &amp; Info</button>
         <button class="tab" data-tab="objects">Raw PDF Objects</button>
@@ -127,7 +128,7 @@
             <button id="btn-download-file" class="btn btn-sm btn-secondary">Download File</button>
           </div>
           <div id="preview-stage" class="preview-stage"></div>
-          <div class="meta-editor">
+          <div class="meta-editor advanced-only">
             <h3>File Metadata</h3>
             <div class="meta-grid">
               <div class="field">

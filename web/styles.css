@@ -704,6 +704,18 @@ body {
 
 .hidden { display: none !important; }
 
+/* Simplified View Mode */
+body.simple-view .advanced-only {
+  display: none !important;
+}
+body.simple-view .workspace {
+  grid-template-columns: 200px 1fr 440px;
+}
+body.simple-view .topbar .btn-simple-active {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: #ffffff;
+}
+
 .toast {
   position: fixed;
   bottom: 16px;

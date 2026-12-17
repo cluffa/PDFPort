@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BIN_PATH="${1:-target/release/PdfPort}"
+BIN_PATH="${1:-target/release/pdfport-gui}"
 OUT_DIR="${2:-dist}"
 DMG_NAME="${3:-PdfPort-macos-arm64.dmg}"
 

@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "PdfPort"
+name = "pdfport-gui"
 path = "src/main.rs"
 
 [dependencies]
