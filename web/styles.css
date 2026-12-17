@@ -3,18 +3,42 @@
   --excel-green-dark: #0c5e31;
   --excel-green-tint: #e7f4ec;
   --excel-green-border: #b7dec6;
+  --accent-text: #0c5e31;
   --bg: #ffffff;
+  --panel-bg: #ffffff;
   --surface: #f3f2f1;
   --surface-soft: #faf9f8;
+  --stage-bg: #e9ecef;
   --grid-border: #e1dfdd;
   --cell-border: #d2d0ce;
+  --cell-divider: #edebe9;
+  --row-hover: #f5f9f6;
   --text: #201f1e;
   --muted: #605e5c;
   --danger: #c50f1f;
   --danger-tint: #fde7e9;
+  --danger-border: #e8b4b8;
   --radius: 4px;
   --font: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --mono: "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body.dark-mode {
+  --bg: #16191e;
+  --panel-bg: #1d2128;
+  --surface: #242933;
+  --surface-soft: #1a1e24;
+  --stage-bg: #111419;
+  --grid-border: #2e3440;
+  --cell-border: #3b4352;
+  --cell-divider: #262b35;
+  --row-hover: #242b36;
+  --text: #e6edf3;
+  --muted: #9aa5b4;
+  --danger: #f85149;
+  --danger-tint: #3b1c20;
+  --danger-border: #6e2d33;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -102,13 +126,13 @@ body {
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
   color: var(--text);
-  background: #ffffff;
+  background: var(--panel-bg);
   text-decoration: none;
 }
 
 .btn:hover {
   background: var(--surface);
-  border-color: #a19f9d;
+  border-color: var(--muted);
 }
 
 /* Header ribbon buttons */
@@ -143,7 +167,7 @@ body {
 }
 
 .btn-secondary {
-  background: #ffffff;
+  background: var(--panel-bg);
   border-color: var(--cell-border);
   color: var(--text);
 }
@@ -159,8 +183,8 @@ body {
 }
 
 .btn-danger {
-  background: #ffffff;
-  border-color: #e8b4b8;
+  background: var(--panel-bg);
+  border-color: var(--danger-border);
   color: var(--danger);
 }
 .btn-danger:hover {
@@ -185,11 +209,11 @@ body {
   top: calc(100% + 6px);
   right: 0;
   width: 224px;
-  background: #ffffff;
+  background: var(--panel-bg);
   color: var(--text);
   border: 1px solid var(--cell-border);
   border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
   padding: 10px;
   z-index: 90;
 }
@@ -234,7 +258,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 5px 7px;
-  background: #ffffff;
+  background: var(--panel-bg);
   border: 1px solid var(--grid-border);
   border-radius: var(--radius);
   font-family: var(--font);
@@ -250,7 +274,7 @@ body {
 .swatch-btn.active {
   background: var(--excel-green-tint);
   border-color: var(--excel-green);
-  color: var(--excel-green-dark);
+  color: var(--accent-text);
 }
 .swatch-dot {
   width: 12px;
@@ -283,7 +307,7 @@ body {
 .btn-sm { padding: 4px 9px; font-size: 11px; }
 
 .btn-icon {
-  background: #ffffff;
+  background: var(--panel-bg);
   border: 1px solid var(--cell-border);
   color: var(--text);
   border-radius: var(--radius);
@@ -295,7 +319,7 @@ body {
 .btn-icon:hover {
   background: var(--excel-green-tint);
   border-color: var(--excel-green);
-  color: var(--excel-green-dark);
+  color: var(--accent-text);
 }
 
 /* 3-Pane Workspace + Adjustable Splitter */
@@ -395,7 +419,7 @@ body.is-resizing.layout-stacked {
 .folder-item.active {
   background: var(--excel-green-tint);
   border-color: var(--excel-green-border);
-  color: var(--excel-green-dark);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .folder-item .folder-label {
@@ -435,7 +459,7 @@ body.is-resizing.layout-stacked {
   color: var(--muted);
 }
 .field input, .field select {
-  background: #ffffff;
+  background: var(--panel-bg);
   border: 1px solid var(--cell-border);
   border-radius: var(--radius);
   color: var(--text);
@@ -451,7 +475,7 @@ body.is-resizing.layout-stacked {
 }
 
 .stats-box {
-  background: #ffffff;
+  background: var(--panel-bg);
   border: 1px solid var(--grid-border);
   border-radius: var(--radius);
   padding: 8px 10px;
@@ -467,7 +491,7 @@ body.is-resizing.layout-stacked {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: #ffffff;
+  background: var(--panel-bg);
   transition: background 0.12s;
 }
 .files-panel.drag-over {
@@ -491,7 +515,7 @@ body.is-resizing.layout-stacked {
   font-weight: 600;
   font-size: 12px;
   color: var(--text);
-  background: #ffffff;
+  background: var(--panel-bg);
   border: 1px solid var(--cell-border);
   border-radius: var(--radius);
   padding: 4px 9px;
@@ -515,7 +539,7 @@ body.is-resizing.layout-stacked {
   padding: 4px 8px;
   border-radius: var(--radius);
   border: 1px solid var(--cell-border);
-  background: #ffffff;
+  background: var(--panel-bg);
 }
 .toggle-opt:hover {
   border-color: var(--excel-green);
@@ -527,7 +551,7 @@ body.is-resizing.layout-stacked {
 }
 
 .files-actions input[type="search"] {
-  background: #ffffff;
+  background: var(--panel-bg);
   border: 1px solid var(--cell-border);
   border-radius: var(--radius);
   color: var(--text);
@@ -559,7 +583,7 @@ body.is-resizing.layout-stacked {
 .file-table-wrap {
   flex: 1;
   overflow: auto;
-  background: #ffffff;
+  background: var(--panel-bg);
 }
 
 .file-table {
@@ -589,7 +613,7 @@ body.is-resizing.layout-stacked {
 .file-table td {
   padding: 7px 10px;
   border-bottom: 1px solid var(--grid-border);
-  border-right: 1px solid #edebe9;
+  border-right: 1px solid var(--cell-divider);
   vertical-align: middle;
 }
 .file-table td:first-child {
@@ -603,10 +627,10 @@ body.is-resizing.layout-stacked {
 
 .file-table tbody tr {
   cursor: pointer;
-  background: #ffffff;
+  background: var(--panel-bg);
 }
 .file-table tbody tr:hover {
-  background: #f5f9f6;
+  background: var(--row-hover);
 }
 .file-table tbody tr.selected {
   background: var(--excel-green-tint);
@@ -644,7 +668,7 @@ body.is-resizing.layout-stacked {
 .badge-init {
   background: var(--excel-green-tint);
   border-color: var(--excel-green-border);
-  color: var(--excel-green-dark);
+  color: var(--accent-text);
   font-weight: 600;
   margin-left: 6px;
   white-space: nowrap;
@@ -703,8 +727,8 @@ body.is-resizing.layout-stacked {
   background: rgba(0, 0, 0, 0.03);
 }
 .tab.active {
-  color: var(--excel-green-dark);
-  background: #ffffff;
+  color: var(--accent-text);
+  background: var(--panel-bg);
   border-bottom-color: var(--excel-green);
 }
 
@@ -714,7 +738,7 @@ body.is-resizing.layout-stacked {
   min-height: 0;
   overflow: auto;
   padding: 12px;
-  background: #ffffff;
+  background: var(--panel-bg);
 }
 .tab-content.active {
   display: flex;
@@ -764,7 +788,7 @@ body.is-resizing.layout-stacked {
   position: relative;
   flex: 1;
   min-height: 240px;
-  background: #e9ecef;
+  background: var(--stage-bg);
   border: 1px solid var(--grid-border);
   border-radius: var(--radius);
   overflow: hidden;
@@ -788,7 +812,7 @@ body.is-resizing.layout-stacked {
 .pdf-controls .btn-icon.active {
   background: var(--excel-green-tint);
   border-color: var(--excel-green);
-  color: var(--excel-green-dark);
+  color: var(--accent-text);
 }
 .pdf-controls .btn-icon:disabled {
   opacity: 0.45;
@@ -801,19 +825,92 @@ body.is-resizing.layout-stacked {
   min-width: 0;
   min-height: 0;
 }
-.pdf-bookmarks-pane {
+.pdf-sidebar {
   display: none;
-  width: 210px;
-  min-width: 160px;
+  flex-direction: column;
+  width: 175px;
+  min-width: 145px;
   max-width: 45%;
   flex-shrink: 0;
   background: var(--surface-soft);
   border-right: 1px solid var(--grid-border);
-  overflow-y: auto;
-  padding: 6px;
+  min-height: 0;
 }
-.pdf-body.bookmarks-open .pdf-bookmarks-pane {
+.pdf-body.sidebar-open .pdf-sidebar {
+  display: flex;
+}
+.pdf-sidebar-tabs {
+  display: flex;
+  background: var(--surface);
+  border-bottom: 1px solid var(--grid-border);
+  flex-shrink: 0;
+}
+.pdf-sidebar-tab {
+  flex: 1;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  padding: 6px 4px;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pdf-sidebar-tab:hover {
+  color: var(--text);
+}
+.pdf-sidebar-tab.active {
+  color: var(--accent-text);
+  background: var(--panel-bg);
+  border-bottom-color: var(--excel-green);
+}
+.pdf-sidebar-pane {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 6px;
+}
+.pdf-sidebar-pane.active {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pdf-thumb-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+  width: 100%;
+}
+.pdf-thumb-item:hover {
+  background: var(--surface);
+}
+.pdf-thumb-item.active {
+  background: var(--excel-green-tint);
+  border-color: var(--excel-green);
+}
+.pdf-thumb-item canvas {
   display: block;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  max-width: 100%;
+  height: auto;
+}
+.pdf-thumb-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+.pdf-thumb-item.active .pdf-thumb-label {
+  color: var(--accent-text);
+  font-weight: 700;
 }
 .pdf-bookmarks-empty {
   padding: 12px 8px;
@@ -840,7 +937,7 @@ body.is-resizing.layout-stacked {
 .pdf-bookmark-item:hover {
   background: var(--excel-green-tint);
   border-color: var(--excel-green-border);
-  color: var(--excel-green-dark);
+  color: var(--accent-text);
 }
 .pdf-scroller {
   flex: 1;
@@ -848,7 +945,7 @@ body.is-resizing.layout-stacked {
   height: 100%;
   overflow: auto;
   cursor: grab;
-  background: #e9ecef;
+  background: var(--stage-bg);
   overscroll-behavior: contain;
 }
 .pdf-scroller.panning {
@@ -899,7 +996,7 @@ body.is-resizing.layout-stacked {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--text);
-  background: #ffffff;
+  background: var(--panel-bg);
   white-space: pre-wrap;
 }
 
@@ -943,7 +1040,7 @@ body.is-resizing.layout-stacked {
   justify-content: space-between;
   gap: 10px;
   padding: 6px 8px;
-  background: #ffffff;
+  background: var(--panel-bg);
   border-bottom: 1px solid var(--grid-border);
   font-size: 11px;
 }
@@ -975,7 +1072,7 @@ body.is-resizing.layout-stacked {
 .objects-table th, .objects-table td {
   padding: 5px 7px;
   border-bottom: 1px solid var(--grid-border);
-  border-right: 1px solid #edebe9;
+  border-right: 1px solid var(--cell-divider);
   text-align: left;
   vertical-align: top;
 }
@@ -1071,13 +1168,14 @@ body.layout-stacked .inspector-panel {
   position: fixed;
   bottom: 16px;
   right: 16px;
-  background: var(--text);
+  background: #201f1e;
+  border: 1px solid #3b4352;
   border-left: 4px solid var(--excel-green);
   color: #ffffff;
   padding: 9px 14px;
   border-radius: var(--radius);
   font-size: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   z-index: 100;
 }
 

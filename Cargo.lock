@@ -2069,7 +2069,7 @@ dependencies = [
 
 [[package]]
 name = "pdfport-cli"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "chrono",
  "clap",
@@ -2081,7 +2081,7 @@ dependencies = [
 
 [[package]]
 name = "pdfport-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "base64",
  "image",
@@ -2096,7 +2096,7 @@ dependencies = [
 
 [[package]]
 name = "pdfport-gui"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "rfd",
  "tao",
@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "pdfport-wasm"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "js-sys",
  "pdfport-core",

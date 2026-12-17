@@ -49,6 +49,10 @@
           <div class="settings-section">
             <div class="settings-title">Interface</div>
             <label class="settings-toggle-row">
+              <span>Dark Mode</span>
+              <input id="toggle-dark-mode" type="checkbox" />
+            </label>
+            <label class="settings-toggle-row">
               <span>Simple View</span>
               <input id="toggle-simple-view" type="checkbox" />
             </label>
@@ -184,7 +188,7 @@
           <div class="preview-bar">
             <span id="preview-title" class="preview-title"></span>
             <div id="pdf-controls" class="pdf-controls hidden">
-              <button id="btn-pdf-bookmarks" class="btn-icon" title="Toggle PDF bookmarks">Bookmarks</button>
+              <button id="btn-pdf-sidebar" class="btn-icon" title="Toggle page overview &amp; bookmarks">Pages</button>
               <span id="pdf-page-info" class="pdf-page-info">1 / 1</span>
               <button id="btn-zoom-out" class="btn-icon" title="Zoom out (−)">−</button>
               <button id="btn-zoom-fit" class="btn-icon" title="Fit to viewer width">Fit</button>

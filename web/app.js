@@ -317,8 +317,8 @@ function getStageWidth(entry) {
     return Math.max(180, scrollerW - 32);
   }
   const stage = $("preview-stage");
-  const bookmarksOffset = entry?.bookmarksOpen ? 210 : 0;
-  return Math.max(180, (stage?.clientWidth || 420) - bookmarksOffset - 32);
+  const sidebarOffset = entry?.sidebarOpen ? 175 : 0;
+  return Math.max(180, (stage?.clientWidth || 420) - sidebarOffset - 32);
 }
 
 function updatePdfToolbar(entry) {
@@ -334,15 +334,89 @@ function updatePdfToolbar(entry) {
   $("btn-zoom-fit").textContent =
     entry.zoomMode === "fit" ? "Fit" : `${Math.round((entry.scale || 1) * 100)}%`;
 
-  const bmBtn = $("btn-pdf-bookmarks");
-  if (bmBtn) {
-    const count = entry.bookmarkCount || 0;
-    bmBtn.textContent = count > 0 ? `Bookmarks (${count})` : "Bookmarks";
-    bmBtn.classList.toggle("active", Boolean(entry.bookmarksOpen));
-    bmBtn.title =
-      count > 0
-        ? `Toggle PDF bookmarks (${count})`
-        : "Toggle PDF bookmarks (none in this document)";
+  const sbBtn = $("btn-pdf-sidebar");
+  if (sbBtn) {
+    sbBtn.classList.toggle("active", Boolean(entry.sidebarOpen));
+  }
+  syncActiveThumb(entry);
+}
+
+function syncActiveThumb(entry) {
+  if (!entry || !entry.thumbsPane) return;
+  const cur = entry.currentPage || 1;
+  entry.thumbsPane.querySelectorAll(".pdf-thumb-item").forEach((el) => {
+    el.classList.toggle("active", Number(el.dataset.page) === cur);
+  });
+}
+
+function scrollToPdfPage(entry, pageNum) {
+  const wraps = entry.pagesWrap?.querySelectorAll(".pdf-page-wrap");
+  const target = wraps?.[pageNum - 1];
+  if (target && entry.scroller) {
+    entry.scroller.scrollTo({
+      top: Math.max(0, target.offsetTop - 12),
+      behavior: "smooth",
+    });
+  }
+}
+
+async function renderPdfThumbnails(entry) {
+  if (!entry.pdfDoc || !entry.thumbsPane || entry.thumbsRendered || entry.thumbsRendering) return;
+  entry.thumbsRendering = true;
+  const version = entry.renderVersion;
+  const pdfDoc = entry.pdfDoc;
+  const numPages = pdfDoc.numPages;
+
+  entry.thumbsPane.innerHTML = "";
+  const items = [];
+  for (let p = 1; p <= numPages; p++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `pdf-thumb-item${p === (entry.currentPage || 1) ? " active" : ""}`;
+    btn.dataset.page = String(p);
+    btn.title = `Go to page ${p}`;
+    const canvas = document.createElement("canvas");
+    const label = document.createElement("span");
+    label.className = "pdf-thumb-label";
+    label.textContent = String(p);
+    btn.appendChild(canvas);
+    btn.appendChild(label);
+    btn.addEventListener("click", () => scrollToPdfPage(entry, p));
+    entry.thumbsPane.appendChild(btn);
+    items.push({ pageNum: p, canvas });
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const thumbMaxW = 126;
+
+  try {
+    for (const item of items) {
+      if (!entry.pdfDoc) return;
+      const page = await pdfDoc.getPage(item.pageNum);
+      if (!entry.pdfDoc) return;
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = Math.min(0.45, thumbMaxW / baseVp.width);
+      const vp = page.getViewport({ scale });
+      const cssW = Math.max(1, Math.floor(vp.width));
+      const cssH = Math.max(1, Math.floor(vp.height));
+      item.canvas.width = Math.max(1, Math.floor(vp.width * dpr));
+      item.canvas.height = Math.max(1, Math.floor(vp.height * dpr));
+      item.canvas.style.width = `${cssW}px`;
+      item.canvas.style.height = `${cssH}px`;
+      const ctx = item.canvas.getContext("2d", { alpha: false });
+      await page.render({
+        canvasContext: ctx,
+        viewport: vp,
+        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+      }).promise;
+    }
+    if (entry.pdfDoc && version <= entry.renderVersion) {
+      entry.thumbsRendered = true;
+    }
+  } catch {
+    // ignore cancelled thumbnail renders
+  } finally {
+    entry.thumbsRendering = false;
   }
 }
 
@@ -367,14 +441,7 @@ async function navigateToBookmark(entry, item) {
       typeof dest[0] === "number"
         ? dest[0]
         : await entry.pdfDoc.getPageIndex(dest[0]);
-    const wraps = entry.pagesWrap?.querySelectorAll(".pdf-page-wrap");
-    const target = wraps?.[pageIndex];
-    if (target && entry.scroller) {
-      entry.scroller.scrollTo({
-        top: Math.max(0, target.offsetTop - 12),
-        behavior: "smooth",
-      });
-    }
+    scrollToPdfPage(entry, pageIndex + 1);
   } catch {
     // ignore unresolved bookmark destinations
   }
@@ -385,10 +452,12 @@ function renderPdfBookmarks(entry, outline) {
   entry.bookmarksPane.innerHTML = "";
   const count = countOutlineItems(outline);
   entry.bookmarkCount = count;
+  if (entry.bookmarksTabBtn) {
+    entry.bookmarksTabBtn.textContent = count > 0 ? `Bookmarks (${count})` : "Bookmarks";
+  }
 
   if (count === 0) {
     entry.bookmarksPane.innerHTML = `<div class="pdf-bookmarks-empty">No bookmarks in this PDF.</div>`;
-    if (activePreviewEntry === entry) updatePdfToolbar(entry);
     return;
   }
 
@@ -409,7 +478,6 @@ function renderPdfBookmarks(entry, outline) {
   }
 
   appendItems(outline, 0);
-  if (activePreviewEntry === entry) updatePdfToolbar(entry);
 }
 
 function updateVisiblePdfPage(entry) {
@@ -602,8 +670,12 @@ function getOrCreatePreviewSlot(file) {
     scroller: null,
     pagesWrap: null,
     pdfBody: null,
+    thumbsPane: null,
     bookmarksPane: null,
-    bookmarksOpen: false,
+    bookmarksTabBtn: null,
+    sidebarOpen: false,
+    thumbsRendered: false,
+    thumbsRendering: false,
     bookmarkCount: 0,
     scrollTop: 0,
     scrollLeft: 0,
@@ -613,20 +685,61 @@ function getOrCreatePreviewSlot(file) {
     entry.type = "pdf";
     const pdfBody = document.createElement("div");
     pdfBody.className = "pdf-body";
+
+    const sidebar = document.createElement("div");
+    sidebar.className = "pdf-sidebar";
+
+    const sidebarTabs = document.createElement("div");
+    sidebarTabs.className = "pdf-sidebar-tabs";
+    const pagesTabBtn = document.createElement("button");
+    pagesTabBtn.type = "button";
+    pagesTabBtn.className = "pdf-sidebar-tab active";
+    pagesTabBtn.textContent = "Pages";
+    const bookmarksTabBtn = document.createElement("button");
+    bookmarksTabBtn.type = "button";
+    bookmarksTabBtn.className = "pdf-sidebar-tab";
+    bookmarksTabBtn.textContent = "Bookmarks";
+    sidebarTabs.appendChild(pagesTabBtn);
+    sidebarTabs.appendChild(bookmarksTabBtn);
+
+    const thumbsPane = document.createElement("div");
+    thumbsPane.className = "pdf-sidebar-pane active";
     const bookmarksPane = document.createElement("div");
-    bookmarksPane.className = "pdf-bookmarks-pane";
+    bookmarksPane.className = "pdf-sidebar-pane";
     bookmarksPane.innerHTML = `<div class="pdf-bookmarks-empty">No bookmarks in this PDF.</div>`;
+
+    pagesTabBtn.addEventListener("click", () => {
+      pagesTabBtn.classList.add("active");
+      bookmarksTabBtn.classList.remove("active");
+      thumbsPane.classList.add("active");
+      bookmarksPane.classList.remove("active");
+      renderPdfThumbnails(entry);
+    });
+    bookmarksTabBtn.addEventListener("click", () => {
+      bookmarksTabBtn.classList.add("active");
+      pagesTabBtn.classList.remove("active");
+      bookmarksPane.classList.add("active");
+      thumbsPane.classList.remove("active");
+    });
+
+    sidebar.appendChild(sidebarTabs);
+    sidebar.appendChild(thumbsPane);
+    sidebar.appendChild(bookmarksPane);
+
     const scroller = document.createElement("div");
     scroller.className = "pdf-scroller";
     const pagesWrap = document.createElement("div");
     pagesWrap.className = "pdf-pages";
     pagesWrap.innerHTML = `<div class="pdf-status">Rendering PDF…</div>`;
     scroller.appendChild(pagesWrap);
-    pdfBody.appendChild(bookmarksPane);
+    pdfBody.appendChild(sidebar);
     pdfBody.appendChild(scroller);
     slot.appendChild(pdfBody);
+
     entry.pdfBody = pdfBody;
+    entry.thumbsPane = thumbsPane;
     entry.bookmarksPane = bookmarksPane;
+    entry.bookmarksTabBtn = bookmarksTabBtn;
     entry.scroller = scroller;
     entry.pagesWrap = pagesWrap;
     attachPdfInteractions(entry);
@@ -651,6 +764,9 @@ function getOrCreatePreviewSlot(file) {
             }
           })
           .catch(() => {});
+        if (entry.sidebarOpen) {
+          renderPdfThumbnails(entry);
+        }
         return renderPdfPages(entry);
       })
       .catch((err) => {
@@ -1083,33 +1199,56 @@ function mixRgb(a, b, t) {
   ];
 }
 
+let currentAccentHex = ACCENT_PRESETS.green;
+let currentAccentPreset = "green";
+
 function applyAccentColor(hex, presetName = null) {
   const rgb = hexToRgb(hex);
   if (!rgb) return;
+  currentAccentHex = rgbToHex(...rgb);
+  currentAccentPreset = presetName;
+
+  const isDark = document.body.classList.contains("dark-mode");
   const dark = mixRgb(rgb, [0, 0, 0], 0.24);
-  const tint = mixRgb(rgb, [255, 255, 255], 0.89);
-  const border = mixRgb(rgb, [255, 255, 255], 0.65);
+  const tint = isDark ? mixRgb(rgb, [24, 27, 32], 0.78) : mixRgb(rgb, [255, 255, 255], 0.89);
+  const border = isDark ? mixRgb(rgb, [24, 27, 32], 0.45) : mixRgb(rgb, [255, 255, 255], 0.65);
+  const accentText = isDark ? mixRgb(rgb, [255, 255, 255], 0.48) : dark;
 
   const root = document.documentElement.style;
-  root.setProperty("--excel-green", rgbToHex(...rgb));
+  root.setProperty("--excel-green", currentAccentHex);
   root.setProperty("--excel-green-dark", rgbToHex(...dark));
   root.setProperty("--excel-green-tint", rgbToHex(...tint));
   root.setProperty("--excel-green-border", rgbToHex(...border));
+  root.setProperty("--accent-text", rgbToHex(...accentText));
 
   const picker = $("custom-accent-input");
-  if (picker) picker.value = rgbToHex(...rgb);
+  if (picker) picker.value = currentAccentHex;
 
   document.querySelectorAll(".swatch-btn").forEach((btn) => {
     btn.classList.toggle("active", Boolean(presetName && btn.dataset.accent === presetName));
   });
 
   try {
-    localStorage.setItem("pdfport_accent_hex", rgbToHex(...rgb));
+    localStorage.setItem("pdfport_accent_hex", currentAccentHex);
     if (presetName) {
       localStorage.setItem("pdfport_accent_preset", presetName);
     } else {
       localStorage.removeItem("pdfport_accent_preset");
     }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function setDarkMode(enabled) {
+  document.body.classList.toggle("dark-mode", enabled);
+  const toggle = $("toggle-dark-mode");
+  if (toggle) {
+    toggle.checked = enabled;
+  }
+  applyAccentColor(currentAccentHex, currentAccentPreset);
+  try {
+    localStorage.setItem("pdfport_dark_mode", enabled ? "1" : "0");
   } catch {
     // ignore storage errors
   }
@@ -1190,6 +1329,10 @@ function setLayoutMode(mode) {
 }
 
 function wireEvents() {
+  $("toggle-dark-mode")?.addEventListener("change", (e) => {
+    setDarkMode(e.target.checked);
+  });
+
   $("toggle-simple-view")?.addEventListener("change", (e) => {
     setSimpleView(e.target.checked);
   });
@@ -1287,10 +1430,13 @@ function wireEvents() {
     if (f) downloadEmbeddedFile(f);
   });
 
-  $("btn-pdf-bookmarks")?.addEventListener("click", () => {
+  $("btn-pdf-sidebar")?.addEventListener("click", () => {
     if (!activePreviewEntry || activePreviewEntry.type !== "pdf") return;
-    activePreviewEntry.bookmarksOpen = !activePreviewEntry.bookmarksOpen;
-    activePreviewEntry.pdfBody?.classList.toggle("bookmarks-open", activePreviewEntry.bookmarksOpen);
+    activePreviewEntry.sidebarOpen = !activePreviewEntry.sidebarOpen;
+    activePreviewEntry.pdfBody?.classList.toggle("sidebar-open", activePreviewEntry.sidebarOpen);
+    if (activePreviewEntry.sidebarOpen) {
+      renderPdfThumbnails(activePreviewEntry);
+    }
     updatePdfToolbar(activePreviewEntry);
     scheduleActivePdfRefit(30);
   });
@@ -1380,6 +1526,11 @@ async function main() {
   portfolio = new WasmPortfolio();
   wireEvents();
   try {
+    if (localStorage.getItem("pdfport_dark_mode") === "1") {
+      document.body.classList.add("dark-mode");
+      const dmToggle = $("toggle-dark-mode");
+      if (dmToggle) dmToggle.checked = true;
+    }
     const savedPreset = localStorage.getItem("pdfport_accent_preset");
     const savedHex = localStorage.getItem("pdfport_accent_hex");
     if (savedPreset && ACCENT_PRESETS[savedPreset]) {
