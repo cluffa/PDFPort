@@ -578,6 +578,7 @@ body {
 }
 
 .preview-stage {
+  position: relative;
   flex: 1;
   min-height: 240px;
   background: var(--surface-soft);
@@ -587,6 +588,23 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.preview-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.preview-slot.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 1;
 }
 .preview-stage iframe {
   width: 100%;

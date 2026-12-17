@@ -4,8 +4,13 @@ let portfolio = null;
 let state = null;
 let activeFolderId = 0;
 let selectedFileKey = null;
-let activeBlobUrl = null;
 let currentFilename = "Portfolio.pdf";
+
+// Keeps rendered preview DOM nodes + Blob URLs alive so switching between PDFs is instant (<1ms)
+// and preserves scroll position & zoom. Keyed by `${file.key}\0${file.md5_checksum}`.
+const MAX_CACHED_PREVIEWS = 16;
+const previewCache = new Map(); // cacheId -> { slot: HTMLElement, blobUrl: string | null, key: string }
+let prewarmTimer = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -192,19 +197,124 @@ function renderFiles() {
   }
 }
 
-function revokePreviewUrl() {
-  if (activeBlobUrl) {
-    URL.revokeObjectURL(activeBlobUrl);
-    activeBlobUrl = null;
+function clearPreviewCache() {
+  if (prewarmTimer) {
+    clearTimeout(prewarmTimer);
+    prewarmTimer = null;
+  }
+  for (const entry of previewCache.values()) {
+    entry.slot.remove();
+    if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
+  }
+  previewCache.clear();
+}
+
+function prunePreviewCache() {
+  if (!state) return;
+  const validIds = new Set(state.files.map((f) => `${f.key}\0${f.md5_checksum}`));
+  for (const [id, entry] of previewCache.entries()) {
+    if (!validIds.has(id)) {
+      entry.slot.remove();
+      if (entry.blobUrl) URL.revokeObjectURL(entry.blobUrl);
+      previewCache.delete(id);
+    }
   }
 }
 
+function getOrCreatePreviewSlot(file) {
+  const cacheId = `${file.key}\0${file.md5_checksum}`;
+  const existing = previewCache.get(cacheId);
+  if (existing) {
+    // Refresh LRU order
+    previewCache.delete(cacheId);
+    previewCache.set(cacheId, existing);
+    return existing;
+  }
+
+  // Evict oldest inactive entry if cache is full
+  if (previewCache.size >= MAX_CACHED_PREVIEWS) {
+    for (const [oldId, oldEntry] of previewCache.entries()) {
+      if (!oldEntry.slot.classList.contains("active")) {
+        oldEntry.slot.remove();
+        if (oldEntry.blobUrl) URL.revokeObjectURL(oldEntry.blobUrl);
+        previewCache.delete(oldId);
+        break;
+      }
+    }
+  }
+
+  const slot = document.createElement("div");
+  slot.className = "preview-slot";
+  let blobUrl = null;
+
+  const bytes = portfolio.file_bytes(file.key);
+  const blob = new Blob([bytes], { type: file.mime_type || "application/octet-stream" });
+
+  if (file.mime_type === "application/pdf") {
+    blobUrl = URL.createObjectURL(blob);
+    const iframe = document.createElement("iframe");
+    iframe.src = blobUrl;
+    iframe.title = file.name;
+    slot.appendChild(iframe);
+  } else if (file.mime_type.startsWith("image/")) {
+    blobUrl = URL.createObjectURL(blob);
+    const img = document.createElement("img");
+    img.src = blobUrl;
+    img.alt = file.name;
+    slot.appendChild(img);
+  } else if (
+    file.mime_type.startsWith("text/") ||
+    file.mime_type === "application/json" ||
+    file.mime_type === "application/xml"
+  ) {
+    const pre = document.createElement("pre");
+    pre.textContent = new TextDecoder().decode(bytes);
+    slot.appendChild(pre);
+  } else {
+    slot.innerHTML = `<div class="empty-state">Binary attachment (${escapeHtml(file.mime_type)}, ${formatBytes(file.size)})</div>`;
+  }
+
+  $("preview-stage").appendChild(slot);
+  const entry = { slot, blobUrl, key: file.key };
+  previewCache.set(cacheId, entry);
+  return entry;
+}
+
+function schedulePrewarmAdjacent(currentFile) {
+  if (prewarmTimer) clearTimeout(prewarmTimer);
+  prewarmTimer = setTimeout(() => {
+    if (!state || !portfolio) return;
+    const siblings = state.files
+      .filter((f) => f.folder_id === currentFile.folder_id)
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+    const idx = siblings.findIndex((f) => f.key === currentFile.key);
+    if (idx === -1) return;
+    // Pre-warm the next 2 and previous 1 files in the active folder so first-click switching is instant
+    const candidates = [siblings[idx + 1], siblings[idx - 1], siblings[idx + 2]].filter(Boolean);
+    for (const cand of candidates) {
+      const id = `${cand.key}\0${cand.md5_checksum}`;
+      if (!previewCache.has(id) && previewCache.size < MAX_CACHED_PREVIEWS) {
+        try {
+          getOrCreatePreviewSlot(cand);
+        } catch {
+          // ignore prewarm errors
+        }
+      }
+    }
+  }, 180);
+}
+
 function renderPreview() {
-  revokePreviewUrl();
+  prunePreviewCache();
   const file = state.files.find((f) => f.key === selectedFileKey);
   $("preview-empty").classList.toggle("hidden", Boolean(file));
   $("preview-container").classList.toggle("hidden", !file);
-  if (!file) return;
+  if (!file) {
+    for (const entry of previewCache.values()) {
+      entry.slot.classList.remove("active");
+    }
+    return;
+  }
 
   $("preview-title").textContent = file.name;
   $("edit-name").value = file.name;
@@ -221,32 +331,11 @@ function renderPreview() {
     folderSel.appendChild(opt);
   }
 
-  const stage = $("preview-stage");
-  stage.innerHTML = "";
-  const bytes = portfolio.file_bytes(file.key);
-  const blob = new Blob([bytes], { type: file.mime_type || "application/octet-stream" });
-  activeBlobUrl = URL.createObjectURL(blob);
-
-  if (file.mime_type === "application/pdf") {
-    const iframe = document.createElement("iframe");
-    iframe.src = activeBlobUrl;
-    stage.appendChild(iframe);
-  } else if (file.mime_type.startsWith("image/")) {
-    const img = document.createElement("img");
-    img.src = activeBlobUrl;
-    img.alt = file.name;
-    stage.appendChild(img);
-  } else if (
-    file.mime_type.startsWith("text/") ||
-    file.mime_type === "application/json" ||
-    file.mime_type === "application/xml"
-  ) {
-    const pre = document.createElement("pre");
-    pre.textContent = new TextDecoder().decode(bytes);
-    stage.appendChild(pre);
-  } else {
-    stage.innerHTML = `<div class="empty-state">Binary attachment (${escapeHtml(file.mime_type)}, ${formatBytes(file.size)})</div>`;
+  const activeEntry = getOrCreatePreviewSlot(file);
+  for (const entry of previewCache.values()) {
+    entry.slot.classList.toggle("active", entry === activeEntry);
   }
+  schedulePrewarmAdjacent(file);
 }
 
 function renderSchemaAndMeta() {
@@ -339,6 +428,7 @@ function downloadEmbeddedFile(file) {
 
 async function openPortfolioBytes(bytes, name) {
   try {
+    clearPreviewCache();
     portfolio = WasmPortfolio.from_bytes(new Uint8Array(bytes));
     currentFilename = name || "Portfolio.pdf";
     activeFolderId = 0;
@@ -472,6 +562,7 @@ function wireEvents() {
   });
 
   $("btn-new").addEventListener("click", () => {
+    clearPreviewCache();
     portfolio = new WasmPortfolio();
     currentFilename = "NewPortfolio.pdf";
     activeFolderId = 0;
