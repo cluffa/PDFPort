@@ -11,6 +11,7 @@ let currentFilename = "Portfolio.pdf";
 const MAX_CACHED_PREVIEWS = 16;
 const previewCache = new Map(); // cacheId -> { slot: HTMLElement, blobUrl: string | null, key: string }
 let prewarmTimer = null;
+let draggedFileKey = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -170,10 +171,57 @@ function renderFiles() {
       <td class="mono">${formatBytes(f.size)}</td>
       <td class="mono advanced-only">${escapeHtml(f.md5_checksum.slice(0, 8))}</td>
       <td class="col-actions">
+        <span class="btn-icon act-drag" draggable="true" role="button" tabindex="0" title="Drag to reorder" aria-label="Drag to reorder">⋮⋮</span>
         <button class="btn-icon act-dl" title="Download">↓</button>
         <button class="btn-icon act-del" title="Remove">✕</button>
       </td>
     `;
+
+    tr.dataset.key = f.key;
+    const dragHandle = tr.querySelector(".act-drag");
+    dragHandle.addEventListener("click", (e) => e.stopPropagation());
+    dragHandle.addEventListener("dragstart", (e) => {
+      e.stopPropagation();
+      draggedFileKey = f.key;
+      tr.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/x-pdfport-row", f.key);
+      if (e.dataTransfer.setDragImage) {
+        e.dataTransfer.setDragImage(tr, 24, 16);
+      }
+    });
+    dragHandle.addEventListener("dragend", () => {
+      tr.classList.remove("dragging");
+      draggedFileKey = null;
+      tbody.querySelectorAll("tr").forEach((r) => r.classList.remove("drop-above", "drop-below"));
+    });
+
+    tr.addEventListener("dragover", (e) => {
+      if (!draggedFileKey || draggedFileKey === f.key) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      const rect = tr.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      tbody.querySelectorAll("tr").forEach((r) => r.classList.remove("drop-above", "drop-below"));
+      tr.classList.add(after ? "drop-below" : "drop-above");
+    });
+
+    tr.addEventListener("dragleave", () => {
+      tr.classList.remove("drop-above", "drop-below");
+    });
+
+    tr.addEventListener("drop", (e) => {
+      if (!draggedFileKey || draggedFileKey === f.key) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = tr.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      const sourceKey = draggedFileKey;
+      draggedFileKey = null;
+      tbody.querySelectorAll("tr").forEach((r) => r.classList.remove("drop-above", "drop-below", "dragging"));
+      reorderVisibleFiles(sourceKey, f.key, after);
+    });
 
     tr.addEventListener("click", (e) => {
       if (e.target.closest("button")) return;
@@ -194,6 +242,29 @@ function renderFiles() {
     });
 
     tbody.appendChild(tr);
+  }
+}
+
+function reorderVisibleFiles(sourceKey, targetKey, insertAfter) {
+  const folderFiles = state.files
+    .filter((f) => f.folder_id === activeFolderId)
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  const fromIdx = folderFiles.findIndex((f) => f.key === sourceKey);
+  if (fromIdx === -1) return;
+  const [moved] = folderFiles.splice(fromIdx, 1);
+  let toIdx = folderFiles.findIndex((f) => f.key === targetKey);
+  if (toIdx === -1) return;
+  if (insertAfter) toIdx += 1;
+  folderFiles.splice(toIdx, 0, moved);
+
+  try {
+    for (let i = 0; i < folderFiles.length; i++) {
+      portfolio.update_file_metadata(folderFiles[i].key, undefined, i, undefined);
+    }
+    refreshState();
+    showToast(`Moved "${moved.name}" to position ${toIdx}`);
+  } catch (err) {
+    showToast(`Reorder failed: ${err}`);
   }
 }
 
@@ -613,14 +684,16 @@ function wireEvents() {
     }
   });
 
-  // Drag & Drop onto files panel
+  // Drag & Drop onto files panel (OS files only; ignore internal row reorders)
   const dz = $("dropzone");
   dz.addEventListener("dragover", (e) => {
+    if (draggedFileKey) return;
     e.preventDefault();
     dz.classList.add("drag-over");
   });
   dz.addEventListener("dragleave", () => dz.classList.remove("drag-over"));
   dz.addEventListener("drop", async (e) => {
+    if (draggedFileKey) return;
     e.preventDefault();
     dz.classList.remove("drag-over");
     if (e.dataTransfer?.files?.length) {
