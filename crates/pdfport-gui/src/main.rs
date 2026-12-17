@@ -14,6 +14,8 @@ use wry::WebViewBuilder;
 const INDEX_HTML: &str = include_str!("../../../web/index.html");
 const STYLES_CSS: &[u8] = include_bytes!("../../../web/styles.css");
 const APP_JS: &[u8] = include_bytes!("../../../web/app.js");
+const PDFJS_LIB: &[u8] = include_bytes!("../../../web/vendor/pdf.min.js");
+const PDFJS_WORKER: &[u8] = include_bytes!("../../../web/vendor/pdf.worker.min.js");
 const WASM_JS: &[u8] = include_bytes!("../../../web/pkg/pdfport_wasm.js");
 const WASM_BIN: &[u8] = include_bytes!("../../../web/pkg/pdfport_wasm_bg.wasm");
 const SAMPLE_PDF: &[u8] = include_bytes!("../../../fixtures/NestedFoldersUI.pdf");
@@ -91,6 +93,8 @@ fn serve_embedded_ui(server: Server, expected_token: String) {
             "/" | "/index.html" => (INDEX_HTML.as_bytes(), "text/html; charset=utf-8"),
             "/styles.css" => (STYLES_CSS, "text/css; charset=utf-8"),
             "/app.js" => (APP_JS, "application/javascript; charset=utf-8"),
+            "/vendor/pdf.min.js" => (PDFJS_LIB, "application/javascript; charset=utf-8"),
+            "/vendor/pdf.worker.min.js" => (PDFJS_WORKER, "application/javascript; charset=utf-8"),
             "/pkg/pdfport_wasm.js" => (WASM_JS, "application/javascript; charset=utf-8"),
             "/pkg/pdfport_wasm_bg.wasm" => (WASM_BIN, "application/wasm"),
             "/sample.pdf" => (SAMPLE_PDF, "application/pdf"),

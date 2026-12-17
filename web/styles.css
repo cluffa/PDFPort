@@ -172,6 +172,114 @@ body {
   text-decoration: none;
 }
 
+.settings-menu {
+  position: relative;
+}
+.btn-settings {
+  padding: 5px 8px;
+  font-size: 14px;
+  line-height: 1;
+}
+.settings-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 224px;
+  background: #ffffff;
+  color: var(--text);
+  border: 1px solid var(--cell-border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  padding: 10px;
+  z-index: 90;
+}
+.settings-section + .settings-section {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--grid-border);
+}
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.settings-toggle-row input[type="checkbox"] {
+  accent-color: var(--excel-green);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+.settings-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.swatch-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.swatch-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  background: #ffffff;
+  border: 1px solid var(--grid-border);
+  border-radius: var(--radius);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.swatch-btn:hover {
+  background: var(--surface-soft);
+  border-color: var(--cell-border);
+}
+.swatch-btn.active {
+  background: var(--excel-green-tint);
+  border-color: var(--excel-green);
+  color: var(--excel-green-dark);
+}
+.swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+}
+.custom-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 7px;
+  border-top: 1px solid var(--grid-border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.custom-color-row input[type="color"] {
+  width: 34px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--cell-border);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
 .btn-sm { padding: 4px 9px; font-size: 11px; }
 
 .btn-icon {
@@ -190,12 +298,51 @@ body {
   color: var(--excel-green-dark);
 }
 
-/* 3-Pane Workspace */
+/* 3-Pane Workspace + Adjustable Splitter */
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 230px 1fr 410px;
+  grid-template-columns: 230px minmax(220px, 1fr) 6px var(--inspector-width, 410px);
   min-height: 0;
+}
+
+.workspace-splitter {
+  position: relative;
+  background: var(--grid-border);
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  z-index: 5;
+  transition: background 0.12s;
+}
+.workspace-splitter::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 2px;
+  height: 36px;
+  border-radius: 2px;
+  background: #a19f9d;
+  opacity: 0.7;
+}
+.workspace-splitter:hover,
+body.is-resizing .workspace-splitter {
+  background: var(--excel-green);
+}
+.workspace-splitter:hover::after,
+body.is-resizing .workspace-splitter::after {
+  background: #ffffff;
+  opacity: 1;
+}
+
+body.is-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+body.is-resizing.layout-stacked {
+  cursor: row-resize;
 }
 
 .sidebar {
@@ -500,6 +647,7 @@ body {
   color: var(--excel-green-dark);
   font-weight: 600;
   margin-left: 6px;
+  white-space: nowrap;
 }
 
 .mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
@@ -586,6 +734,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .preview-title {
   font-weight: 600;
@@ -593,36 +742,142 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1;
+  min-width: 80px;
+}
+
+.pdf-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.pdf-page-info {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  padding: 0 5px;
+  white-space: nowrap;
 }
 
 .preview-stage {
   position: relative;
   flex: 1;
   min-height: 240px;
-  background: var(--surface-soft);
+  background: #e9ecef;
   border: 1px solid var(--grid-border);
   border-radius: var(--radius);
   overflow: hidden;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  justify-content: stretch;
 }
 .preview-slot {
-  position: absolute;
-  inset: 0;
-  display: flex;
+  display: none;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   align-items: center;
   justify-content: center;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  z-index: 0;
+  overflow: hidden;
 }
 .preview-slot.active {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  z-index: 1;
+  display: flex;
+}
+.pdf-controls .btn-icon.active {
+  background: var(--excel-green-tint);
+  border-color: var(--excel-green);
+  color: var(--excel-green-dark);
+}
+.pdf-controls .btn-icon:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pdf-body {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.pdf-bookmarks-pane {
+  display: none;
+  width: 210px;
+  min-width: 160px;
+  max-width: 45%;
+  flex-shrink: 0;
+  background: var(--surface-soft);
+  border-right: 1px solid var(--grid-border);
+  overflow-y: auto;
+  padding: 6px;
+}
+.pdf-body.bookmarks-open .pdf-bookmarks-pane {
+  display: block;
+}
+.pdf-bookmarks-empty {
+  padding: 12px 8px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+.pdf-bookmark-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 4px 6px;
+  font-family: var(--font);
+  font-size: 11px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pdf-bookmark-item:hover {
+  background: var(--excel-green-tint);
+  border-color: var(--excel-green-border);
+  color: var(--excel-green-dark);
+}
+.pdf-scroller {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  cursor: grab;
+  background: #e9ecef;
+  overscroll-behavior: contain;
+}
+.pdf-scroller.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  min-width: max-content;
+  margin: 0 auto;
+}
+.pdf-page-wrap {
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.16);
+  line-height: 0;
+  flex-shrink: 0;
+}
+.pdf-page-wrap canvas {
+  display: block;
+}
+.pdf-status {
+  padding: 24px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
 }
 .preview-stage iframe {
   width: 100%;
@@ -745,7 +1000,7 @@ body.simple-view .advanced-only {
   display: none !important;
 }
 body.simple-view .workspace {
-  grid-template-columns: 190px minmax(300px, 1fr) minmax(340px, 44%);
+  grid-template-columns: 190px minmax(220px, 1fr) 6px var(--inspector-width, 44%);
 }
 body.simple-view.no-subfolders .sidebar {
   display: none !important;
@@ -754,7 +1009,7 @@ body.simple-view.no-subfolders .breadcrumb {
   display: none !important;
 }
 body.simple-view.no-subfolders .workspace {
-  grid-template-columns: minmax(340px, 1fr) minmax(360px, 46%);
+  grid-template-columns: minmax(220px, 1fr) 6px var(--inspector-width, 46%);
 }
 body.simple-view .topbar .btn-simple-active,
 body.layout-side .topbar .btn-layout-active {
@@ -764,36 +1019,52 @@ body.layout-side .topbar .btn-layout-active {
 
 /* Explicit Side-by-Side vs Stacked Layout Modes */
 body.layout-side .workspace {
-  grid-template-columns: 210px minmax(260px, 1fr) minmax(320px, 45%) !important;
+  grid-template-columns: 210px minmax(220px, 1fr) 6px var(--inspector-width, 45%) !important;
   grid-template-rows: minmax(0, 1fr) !important;
 }
 body.layout-side.simple-view .workspace {
-  grid-template-columns: 185px minmax(260px, 1fr) minmax(340px, 48%) !important;
+  grid-template-columns: 185px minmax(220px, 1fr) 6px var(--inspector-width, 48%) !important;
   grid-template-rows: minmax(0, 1fr) !important;
 }
 body.layout-side.simple-view.no-subfolders .workspace {
-  grid-template-columns: minmax(260px, 1fr) minmax(340px, 50%) !important;
+  grid-template-columns: minmax(220px, 1fr) 6px var(--inspector-width, 50%) !important;
   grid-template-rows: minmax(0, 1fr) !important;
+}
+body.layout-side .workspace-splitter {
+  grid-column: auto !important;
+  cursor: col-resize !important;
+}
+body.layout-side .workspace-splitter::after {
+  width: 2px !important;
+  height: 36px !important;
 }
 body.layout-side .inspector-panel {
   grid-column: auto !important;
-  border-left: 1px solid var(--grid-border) !important;
+  border-left: none !important;
   border-top: none !important;
 }
 
 body.layout-stacked .workspace,
 body.layout-stacked.simple-view .workspace {
   grid-template-columns: 190px minmax(0, 1fr) !important;
-  grid-template-rows: minmax(0, 1fr) minmax(260px, 46%) !important;
+  grid-template-rows: minmax(140px, 1fr) 6px var(--inspector-height, 46%) !important;
 }
 body.layout-stacked.simple-view.no-subfolders .workspace {
   grid-template-columns: minmax(0, 1fr) !important;
-  grid-template-rows: minmax(0, 1fr) minmax(260px, 46%) !important;
+  grid-template-rows: minmax(140px, 1fr) 6px var(--inspector-height, 46%) !important;
+}
+body.layout-stacked .workspace-splitter {
+  grid-column: 1 / -1 !important;
+  cursor: row-resize;
+}
+body.layout-stacked .workspace-splitter::after {
+  width: 36px;
+  height: 2px;
 }
 body.layout-stacked .inspector-panel {
   grid-column: 1 / -1 !important;
   border-left: none !important;
-  border-top: 1px solid var(--grid-border) !important;
+  border-top: none !important;
 }
 
 .toast {
@@ -824,20 +1095,31 @@ body.layout-stacked .inspector-panel {
   .workspace,
   body.simple-view .workspace {
     grid-template-columns: 190px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(260px, 44%);
+    grid-template-rows: minmax(140px, 1fr) 6px var(--inspector-height, 44%);
   }
   body.simple-view.no-subfolders .workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(260px, 44%);
+    grid-template-rows: minmax(140px, 1fr) 6px var(--inspector-height, 44%);
+  }
+  .workspace-splitter {
+    grid-column: 1 / -1;
+    cursor: row-resize;
+  }
+  .workspace-splitter::after {
+    width: 36px;
+    height: 2px;
   }
   .inspector-panel {
     grid-column: 1 / -1;
     border-left: none;
-    border-top: 1px solid var(--grid-border);
+    border-top: none;
   }
 }
 
 @media (max-width: 680px) {
+  .workspace-splitter {
+    display: none !important;
+  }
   .workspace,
   body.simple-view .workspace,
   body.layout-side .workspace,

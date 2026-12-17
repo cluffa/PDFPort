@@ -28,8 +28,6 @@
         </svg>
         View Source
       </a>
-      <button id="btn-simple-toggle" class="btn btn-secondary" title="Toggle between Simple and Advanced views">Simple View</button>
-      <button id="btn-layout-toggle" class="btn btn-secondary" title="Toggle between Side-by-Side and Stacked preview layout">Side-by-Side</button>
       <label class="btn btn-secondary" for="open-portfolio-input">
         Open Portfolio…
         <input id="open-portfolio-input" type="file" accept=".pdf,application/pdf" hidden />
@@ -37,6 +35,57 @@
       <button id="btn-load-sample" class="btn btn-secondary advanced-only">Load Sample</button>
       <button id="btn-new" class="btn btn-secondary">New Empty</button>
       <button id="btn-export" class="btn btn-primary">Export Acrobat PDF</button>
+      <div class="settings-menu">
+        <button
+          id="btn-settings"
+          class="btn btn-secondary btn-settings"
+          title="Quick settings"
+          aria-haspopup="true"
+          aria-expanded="false"
+        >
+          ⚙
+        </button>
+        <div id="settings-popover" class="settings-popover hidden" role="dialog" aria-label="Quick settings">
+          <div class="settings-section">
+            <div class="settings-title">Interface</div>
+            <label class="settings-toggle-row">
+              <span>Simple View</span>
+              <input id="toggle-simple-view" type="checkbox" />
+            </label>
+            <label class="settings-toggle-row">
+              <span>Stacked Layout</span>
+              <input id="toggle-stacked-layout" type="checkbox" />
+            </label>
+          </div>
+          <div class="settings-section">
+            <div class="settings-title">Accent Color</div>
+            <div class="swatch-grid" id="accent-swatches">
+              <button type="button" class="swatch-btn" data-accent="green" title="Excel Green">
+                <span class="swatch-dot" style="background:#107c41"></span><span>Green</span>
+              </button>
+              <button type="button" class="swatch-btn" data-accent="blue" title="Office Blue">
+                <span class="swatch-dot" style="background:#0f6cbd"></span><span>Blue</span>
+              </button>
+              <button type="button" class="swatch-btn" data-accent="purple" title="OneNote Purple">
+                <span class="swatch-dot" style="background:#7719aa"></span><span>Purple</span>
+              </button>
+              <button type="button" class="swatch-btn" data-accent="coral" title="PowerPoint Coral">
+                <span class="swatch-dot" style="background:#c43e1c"></span><span>Coral</span>
+              </button>
+              <button type="button" class="swatch-btn" data-accent="teal" title="Teal">
+                <span class="swatch-dot" style="background:#038387"></span><span>Teal</span>
+              </button>
+              <button type="button" class="swatch-btn" data-accent="slate" title="Classic Slate">
+                <span class="swatch-dot" style="background:#3b4754"></span><span>Slate</span>
+              </button>
+            </div>
+            <label class="custom-color-row">
+              <span>Custom</span>
+              <input id="custom-accent-input" type="color" value="#107c41" />
+            </label>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -113,6 +162,14 @@
       </div>
     </section>
 
+    <div
+      id="workspace-splitter"
+      class="workspace-splitter"
+      role="separator"
+      aria-label="Resize table and preview panes"
+      title="Drag to resize · Double-click to reset"
+    ></div>
+
     <!-- Right Panel: Preview, Metadata & Raw Object Inspector -->
     <aside class="inspector-panel">
       <div class="tabs advanced-only">
@@ -126,6 +183,13 @@
         <div id="preview-container" class="preview-container hidden">
           <div class="preview-bar">
             <span id="preview-title" class="preview-title"></span>
+            <div id="pdf-controls" class="pdf-controls hidden">
+              <button id="btn-pdf-bookmarks" class="btn-icon" title="Toggle PDF bookmarks">Bookmarks</button>
+              <span id="pdf-page-info" class="pdf-page-info">1 / 1</span>
+              <button id="btn-zoom-out" class="btn-icon" title="Zoom out (−)">−</button>
+              <button id="btn-zoom-fit" class="btn-icon" title="Fit to viewer width">Fit</button>
+              <button id="btn-zoom-in" class="btn-icon" title="Zoom in (+)">+</button>
+            </div>
             <button id="btn-download-file" class="btn btn-sm btn-secondary">Download File</button>
           </div>
           <div id="preview-stage" class="preview-stage"></div>
