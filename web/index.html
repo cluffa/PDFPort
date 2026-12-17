@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PdfPort — Adobe PDF Portfolio Viewer, Editor &amp; Inspector</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">PP</div>
+      <div>
+        <h1>PdfPort</h1>
+        <span class="subtitle">Rust + WASM Adobe PDF Portfolio Studio</span>
+      </div>
+    </div>
+    <div class="toolbar">
+      <a
+        class="btn btn-secondary btn-github"
+        href="https://github.com/cluffa/PDFPort"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="View source code on GitHub"
+      >
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+        </svg>
+        View Source
+      </a>
+      <label class="btn btn-secondary" for="open-portfolio-input">
+        Open Portfolio…
+        <input id="open-portfolio-input" type="file" accept=".pdf,application/pdf" hidden />
+      </label>
+      <button id="btn-load-sample" class="btn btn-secondary">Load Sample</button>
+      <button id="btn-new" class="btn btn-secondary">New Empty</button>
+      <button id="btn-export" class="btn btn-primary">Export Acrobat PDF</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Sidebar: Folders & Portfolio Settings -->
+    <aside class="sidebar">
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Folders</h2>
+          <button id="btn-new-folder" class="btn-icon" title="Create subfolder">+ Folder</button>
+        </div>
+        <div id="folder-tree" class="folder-tree"></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Collection Settings</h2>
+        </div>
+        <div class="field">
+          <label for="view-mode-select">View Mode (/View)</label>
+          <select id="view-mode-select">
+            <option value="T">Tile (/T)</option>
+            <option value="D">Details (/D)</option>
+            <option value="H">Hidden (/H)</option>
+            <option value="C">Custom (/C)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="initial-doc-select">Initial Document (/D)</label>
+          <select id="initial-doc-select"></select>
+        </div>
+        <div id="portfolio-stats" class="stats-box"></div>
+      </section>
+    </aside>
+
+    <!-- Center Panel: Files in active folder -->
+    <section class="files-panel" id="dropzone">
+      <div class="files-header">
+        <div class="breadcrumb" id="folder-breadcrumb">/ (Root)</div>
+        <div class="files-actions">
+          <label class="toggle-opt" title="Automatically convert JPG, PNG, GIF, BMP, TIFF, and WebP images to PDF when adding">
+            <input id="convert-images-toggle" type="checkbox" checked />
+            Convert images to PDF
+          </label>
+          <input id="search-input" type="search" placeholder="Filter files…" />
+          <label class="btn btn-accent" for="add-files-input">
+            + Add Files
+            <input id="add-files-input" type="file" multiple hidden />
+          </label>
+        </div>
+      </div>
+
+      <div class="drop-hint">
+        Drop files here to add them to this folder — or drop a <code>.pdf</code> Portfolio on the top bar to open it.
+      </div>
+
+      <div class="file-table-wrap">
+        <table class="file-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Name</th>
+              <th>Type</th>
+              <th>Size</th>
+              <th>MD5</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="file-list"></tbody>
+        </table>
+        <div id="empty-state" class="empty-state hidden">
+          No files in this folder yet. Drop files here or click <strong>+ Add Files</strong>.
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Panel: Preview, Metadata & Raw Object Inspector -->
+    <aside class="inspector-panel">
+      <div class="tabs">
+        <button class="tab active" data-tab="preview">Preview &amp; Edit</button>
+        <button class="tab" data-tab="schema">Schema &amp; Info</button>
+        <button class="tab" data-tab="objects">Raw PDF Objects</button>
+      </div>
+
+      <div id="tab-preview" class="tab-content active">
+        <div id="preview-empty" class="empty-state">Select a file to preview or edit its metadata.</div>
+        <div id="preview-container" class="preview-container hidden">
+          <div class="preview-bar">
+            <span id="preview-title" class="preview-title"></span>
+            <button id="btn-download-file" class="btn btn-sm btn-secondary">Download File</button>
+          </div>
+          <div id="preview-stage" class="preview-stage"></div>
+          <div class="meta-editor">
+            <h3>File Metadata</h3>
+            <div class="meta-grid">
+              <div class="field">
+                <label for="edit-name">Filename</label>
+                <input id="edit-name" type="text" />
+              </div>
+              <div class="field">
+                <label for="edit-order">Order (/adobe:Order)</label>
+                <input id="edit-order" type="number" step="1" />
+              </div>
+              <div class="field full">
+                <label for="edit-desc">Description (/Desc)</label>
+                <input id="edit-desc" type="text" placeholder="Optional description" />
+              </div>
+              <div class="field full">
+                <label for="edit-folder">Folder</label>
+                <select id="edit-folder"></select>
+              </div>
+            </div>
+            <div class="meta-actions">
+              <button id="btn-save-meta" class="btn btn-primary btn-sm">Apply Changes</button>
+              <button id="btn-remove-selected" class="btn btn-danger btn-sm">Remove File</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-schema" class="tab-content">
+        <h3>/Schema Columns</h3>
+        <div id="schema-list" class="kv-list"></div>
+        <h3>Document Metadata &amp; IDs</h3>
+        <div id="doc-meta-list" class="kv-list"></div>
+      </div>
+
+      <div id="tab-objects" class="tab-content">
+        <div class="objects-header">
+          <span id="objects-summary">Loading objects…</span>
+          <button id="btn-refresh-objects" class="btn btn-sm btn-secondary">Refresh</button>
+        </div>
+        <div class="objects-table-wrap">
+          <table class="objects-table">
+            <thead>
+              <tr>
+                <th>Obj</th>
+                <th>Location</th>
+                <th>Type</th>
+                <th>Keys / Summary</th>
+              </tr>
+            </thead>
+            <tbody id="objects-list"></tbody>
+          </table>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

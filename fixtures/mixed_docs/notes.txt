@@ -1,0 +1,3 @@
+Plain text notes
+Line 2: portfolio test file.
+Unicode: café résumé ✓

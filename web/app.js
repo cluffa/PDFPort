@@ -1,0 +1,532 @@
+import init, { WasmPortfolio } from "./pkg/pdfport_wasm.js";
+
+let portfolio = null;
+let state = null;
+let activeFolderId = 0;
+let selectedFileKey = null;
+let activeBlobUrl = null;
+let currentFilename = "Portfolio.pdf";
+
+const $ = (id) => document.getElementById(id);
+
+function showToast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.add("hidden"), 3200);
+}
+
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function refreshState() {
+  state = JSON.parse(portfolio.state_json());
+  if (!state.folders.some((f) => f.id === activeFolderId)) {
+    activeFolderId = 0;
+  }
+  if (selectedFileKey && !state.files.some((f) => f.key === selectedFileKey)) {
+    selectedFileKey = null;
+  }
+  renderFolders();
+  renderSettings();
+  renderFiles();
+  renderPreview();
+  renderSchemaAndMeta();
+}
+
+function renderFolders() {
+  const tree = $("folder-tree");
+  tree.innerHTML = "";
+
+  const countInFolder = (fid) => state.files.filter((f) => f.folder_id === fid).length;
+
+  function renderBranch(parentId, depth) {
+    const children = state.folders.filter((f) =>
+      parentId === null ? f.id === 0 : f.parent_id === parentId
+    );
+    for (const folder of children) {
+      const row = document.createElement("div");
+      row.className = `folder-item${folder.id === activeFolderId ? " active" : ""}`;
+      row.style.paddingLeft = `${8 + depth * 14}px`;
+
+      const label = folder.id === 0 ? "/ (Root)" : folder.name;
+      const count = countInFolder(folder.id);
+
+      row.innerHTML = `
+        <span class="folder-label">
+          <span>${folder.id === 0 ? "📁" : "📂"}</span>
+          <span>${escapeHtml(label)}</span>
+          <span class="folder-count">(${count})</span>
+        </span>
+        ${folder.id !== 0 ? `<button class="folder-del" title="Delete folder">✕</button>` : ""}
+      `;
+
+      row.addEventListener("click", (e) => {
+        if (e.target.classList.contains("folder-del")) return;
+        activeFolderId = folder.id;
+        renderFolders();
+        renderFiles();
+      });
+
+      const delBtn = row.querySelector(".folder-del");
+      if (delBtn) {
+        delBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (confirm(`Delete folder "${folder.name}" and its files?`)) {
+            try {
+              portfolio.remove_folder(folder.id);
+              refreshState();
+              showToast(`Deleted folder "${folder.name}"`);
+            } catch (err) {
+              showToast(`Error: ${err}`);
+            }
+          }
+        });
+      }
+
+      tree.appendChild(row);
+      renderBranch(folder.id, depth + 1);
+    }
+  }
+
+  renderBranch(null, 0);
+
+  // Breadcrumb
+  const parts = [];
+  let cur = activeFolderId;
+  while (cur !== 0) {
+    const f = state.folders.find((x) => x.id === cur);
+    if (!f) break;
+    parts.unshift(f.name);
+    cur = f.parent_id ?? 0;
+  }
+  $("folder-breadcrumb").textContent = parts.length ? `/ ${parts.join(" / ")}` : "/ (Root)";
+}
+
+function renderSettings() {
+  $("view-mode-select").value = state.view_mode;
+
+  const initSel = $("initial-doc-select");
+  initSel.innerHTML = `<option value="">(None / Cover Sheet)</option>`;
+  for (const f of state.files) {
+    const opt = document.createElement("option");
+    opt.value = f.key;
+    opt.textContent = f.name;
+    if (f.key === state.initial_document) opt.selected = true;
+    initSel.appendChild(opt);
+  }
+
+  const totalSize = state.files.reduce((acc, f) => acc + f.size, 0);
+  $("portfolio-stats").innerHTML =
+    `Files: ${state.files.length}<br>` +
+    `Folders: ${state.folders.length}<br>` +
+    `Payload: ${formatBytes(totalSize)}<br>` +
+    `Sort: ${state.sort_keys.join(", ")}`;
+}
+
+function renderFiles() {
+  const query = $("search-input").value.trim().toLowerCase();
+  const tbody = $("file-list");
+  tbody.innerHTML = "";
+
+  const visible = state.files
+    .filter((f) => f.folder_id === activeFolderId)
+    .filter((f) => !query || f.name.toLowerCase().includes(query) || f.description.toLowerCase().includes(query))
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+
+  $("empty-state").classList.toggle("hidden", visible.length > 0);
+
+  for (const f of visible) {
+    const tr = document.createElement("tr");
+    if (f.key === selectedFileKey) tr.classList.add("selected");
+
+    const isInit = f.key === state.initial_document;
+    tr.innerHTML = `
+      <td class="mono">${Number.isInteger(f.order) ? f.order : f.order.toFixed(1)}</td>
+      <td class="file-name-cell">
+        ${escapeHtml(f.name)}
+        ${isInit ? `<span class="badge badge-init">Initial</span>` : ""}
+        ${f.description ? `<div class="file-desc-sub">${escapeHtml(f.description)}</div>` : ""}
+      </td>
+      <td><span class="badge">${escapeHtml(f.mime_type)}</span></td>
+      <td class="mono">${formatBytes(f.size)}</td>
+      <td class="mono">${escapeHtml(f.md5_checksum.slice(0, 8))}</td>
+      <td class="col-actions">
+        <button class="btn-icon act-dl" title="Download">↓</button>
+        <button class="btn-icon act-del" title="Remove">✕</button>
+      </td>
+    `;
+
+    tr.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      selectedFileKey = f.key;
+      renderFiles();
+      renderPreview();
+    });
+
+    tr.querySelector(".act-dl").addEventListener("click", () => downloadEmbeddedFile(f));
+    tr.querySelector(".act-del").addEventListener("click", () => {
+      try {
+        portfolio.remove_file(f.key);
+        refreshState();
+        showToast(`Removed ${f.name}`);
+      } catch (err) {
+        showToast(`Error: ${err}`);
+      }
+    });
+
+    tbody.appendChild(tr);
+  }
+}
+
+function revokePreviewUrl() {
+  if (activeBlobUrl) {
+    URL.revokeObjectURL(activeBlobUrl);
+    activeBlobUrl = null;
+  }
+}
+
+function renderPreview() {
+  revokePreviewUrl();
+  const file = state.files.find((f) => f.key === selectedFileKey);
+  $("preview-empty").classList.toggle("hidden", Boolean(file));
+  $("preview-container").classList.toggle("hidden", !file);
+  if (!file) return;
+
+  $("preview-title").textContent = file.name;
+  $("edit-name").value = file.name;
+  $("edit-order").value = file.order;
+  $("edit-desc").value = file.description;
+
+  const folderSel = $("edit-folder");
+  folderSel.innerHTML = "";
+  for (const fld of state.folders) {
+    const opt = document.createElement("option");
+    opt.value = String(fld.id);
+    opt.textContent = fld.id === 0 ? "/ (Root)" : `${fld.name} (ID ${fld.id})`;
+    if (fld.id === file.folder_id) opt.selected = true;
+    folderSel.appendChild(opt);
+  }
+
+  const stage = $("preview-stage");
+  stage.innerHTML = "";
+  const bytes = portfolio.file_bytes(file.key);
+  const blob = new Blob([bytes], { type: file.mime_type || "application/octet-stream" });
+  activeBlobUrl = URL.createObjectURL(blob);
+
+  if (file.mime_type === "application/pdf") {
+    const iframe = document.createElement("iframe");
+    iframe.src = activeBlobUrl;
+    stage.appendChild(iframe);
+  } else if (file.mime_type.startsWith("image/")) {
+    const img = document.createElement("img");
+    img.src = activeBlobUrl;
+    img.alt = file.name;
+    stage.appendChild(img);
+  } else if (
+    file.mime_type.startsWith("text/") ||
+    file.mime_type === "application/json" ||
+    file.mime_type === "application/xml"
+  ) {
+    const pre = document.createElement("pre");
+    pre.textContent = new TextDecoder().decode(bytes);
+    stage.appendChild(pre);
+  } else {
+    stage.innerHTML = `<div class="empty-state">Binary attachment (${escapeHtml(file.mime_type)}, ${formatBytes(file.size)})</div>`;
+  }
+}
+
+function renderSchemaAndMeta() {
+  const schemaEl = $("schema-list");
+  schemaEl.innerHTML = "";
+  const sortedSchema = [...state.schema].sort((a, b) => a.order - b.order);
+  for (const col of sortedSchema) {
+    const row = document.createElement("div");
+    row.className = "kv-row";
+    row.innerHTML = `<span class="k">/${escapeHtml(col.key)} (${escapeHtml(col.subtype)})</span><span class="v">${escapeHtml(col.label)} · O=${col.order}</span>`;
+    schemaEl.appendChild(row);
+  }
+
+  const m = state.metadata;
+  const metaRows = [
+    ["Creator", m.creator],
+    ["Producer", m.producer],
+    ["CreationDate", m.creation_date],
+    ["ModDate", m.mod_date],
+    ["DocumentID", m.document_id],
+    ["InstanceID", m.instance_id],
+    ["Trailer /ID[0]", m.trailer_id[0]],
+    ["Trailer /ID[1]", m.trailer_id[1]],
+  ];
+  const metaEl = $("doc-meta-list");
+  metaEl.innerHTML = "";
+  for (const [k, v] of metaRows) {
+    const row = document.createElement("div");
+    row.className = "kv-row";
+    row.innerHTML = `<span class="k">${escapeHtml(k)}</span><span class="v">${escapeHtml(v)}</span>`;
+    metaEl.appendChild(row);
+  }
+}
+
+function renderRawObjects() {
+  try {
+    const insp = JSON.parse(portfolio.raw_inspection_json());
+    $("objects-summary").textContent =
+      `PDF ${insp.pdf_version} · ${formatBytes(insp.file_size)} · ${insp.object_count} objects · ${insp.is_linearized ? "Linearized" : "Standard"}`;
+    const tbody = $("objects-list");
+    tbody.innerHTML = "";
+    for (const o of insp.raw_objects) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${o.obj_num}</td>
+        <td>${escapeHtml(o.location)}</td>
+        <td>${escapeHtml(o.obj_type)}</td>
+        <td>${escapeHtml(o.preview)}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  } catch (err) {
+    $("objects-summary").textContent = `Inspection error: ${err}`;
+  }
+}
+
+function downloadBlob(bytes, filename, mime) {
+  const blob = new Blob([bytes], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadEmbeddedFile(file) {
+  const bytes = portfolio.file_bytes(file.key);
+  downloadBlob(bytes, file.name, file.mime_type || "application/octet-stream");
+}
+
+async function openPortfolioBytes(bytes, name) {
+  try {
+    portfolio = WasmPortfolio.from_bytes(new Uint8Array(bytes));
+    currentFilename = name || "Portfolio.pdf";
+    activeFolderId = 0;
+    selectedFileKey = null;
+    refreshState();
+    if (state.files.length > 0) {
+      selectedFileKey = state.initial_document || state.files[0].key;
+      renderFiles();
+      renderPreview();
+    }
+    showToast(`Opened ${currentFilename} (${state.files.length} files)`);
+  } catch (err) {
+    showToast(`Failed to open PDF Portfolio: ${err}`);
+  }
+}
+
+async function addFilesToCurrentFolder(fileList) {
+  const convertImages = $("convert-images-toggle")?.checked ?? true;
+  let count = 0;
+  let converted = 0;
+  for (const file of fileList) {
+    const buf = await file.arrayBuffer();
+    const addedName = portfolio.add_file(
+      file.name,
+      new Uint8Array(buf),
+      activeFolderId,
+      "",
+      true,
+      convertImages
+    );
+    if (convertImages && !file.name.toLowerCase().endsWith(".pdf") && addedName.toLowerCase().endsWith(".pdf")) {
+      converted++;
+    }
+    count++;
+  }
+  refreshState();
+  const suffix = converted > 0 ? ` (${converted} image${converted === 1 ? "" : "s"} converted to PDF)` : "";
+  showToast(`Added ${count} file(s)${suffix}`);
+}
+
+async function tryLoadSamplePortfolio() {
+  for (const url of ["./sample.pdf", "../fixtures/NestedFoldersUI.pdf"]) {
+    try {
+      const resp = await fetch(url);
+      if (resp.ok) {
+        const buf = await resp.arrayBuffer();
+        await openPortfolioBytes(buf, "NestedFoldersUI.pdf");
+        return true;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return false;
+}
+
+function wireEvents() {
+  $("open-portfolio-input").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    await openPortfolioBytes(buf, file.name);
+    e.target.value = "";
+  });
+
+  $("btn-load-sample").addEventListener("click", async () => {
+    const ok = await tryLoadSamplePortfolio();
+    if (!ok) {
+      showToast("Could not load sample portfolio");
+    }
+  });
+
+  $("btn-new").addEventListener("click", () => {
+    portfolio = new WasmPortfolio();
+    currentFilename = "NewPortfolio.pdf";
+    activeFolderId = 0;
+    selectedFileKey = null;
+    refreshState();
+    showToast("Created empty PDF Portfolio");
+  });
+
+  $("btn-export").addEventListener("click", () => {
+    try {
+      const bytes = portfolio.to_bytes();
+      downloadBlob(bytes, currentFilename, "application/pdf");
+      showToast(`Exported ${currentFilename} (${formatBytes(bytes.length)})`);
+    } catch (err) {
+      showToast(`Export failed: ${err}`);
+    }
+  });
+
+  $("btn-new-folder").addEventListener("click", () => {
+    const name = prompt("New subfolder name:");
+    if (!name || !name.trim()) return;
+    try {
+      const newId = portfolio.create_folder(activeFolderId, name.trim());
+      activeFolderId = newId;
+      refreshState();
+      showToast(`Created folder "${name.trim()}"`);
+    } catch (err) {
+      showToast(`Error: ${err}`);
+    }
+  });
+
+  $("view-mode-select").addEventListener("change", (e) => {
+    portfolio.set_view_mode(e.target.value);
+    refreshState();
+  });
+
+  $("initial-doc-select").addEventListener("change", (e) => {
+    portfolio.set_initial_document(e.target.value || null);
+    refreshState();
+  });
+
+  $("search-input").addEventListener("input", renderFiles);
+
+  $("add-files-input").addEventListener("change", async (e) => {
+    if (e.target.files?.length) {
+      await addFilesToCurrentFolder(e.target.files);
+      e.target.value = "";
+    }
+  });
+
+  // Drag & Drop onto files panel
+  const dz = $("dropzone");
+  dz.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dz.classList.add("drag-over");
+  });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag-over"));
+  dz.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    dz.classList.remove("drag-over");
+    if (e.dataTransfer?.files?.length) {
+      await addFilesToCurrentFolder(e.dataTransfer.files);
+    }
+  });
+
+  $("btn-download-file").addEventListener("click", () => {
+    const f = state.files.find((x) => x.key === selectedFileKey);
+    if (f) downloadEmbeddedFile(f);
+  });
+
+  $("btn-save-meta").addEventListener("click", () => {
+    const f = state.files.find((x) => x.key === selectedFileKey);
+    if (!f) return;
+    try {
+      const newName = $("edit-name").value.trim();
+      const newOrder = parseFloat($("edit-order").value);
+      const newDesc = $("edit-desc").value;
+      const newFolder = parseInt($("edit-folder").value, 10);
+
+      let curKey = f.key;
+      if (newName && newName !== f.name) {
+        portfolio.rename_file(curKey, newName);
+        curKey = f.folder_id > 0 ? `<${f.folder_id}>${newName}` : newName;
+      }
+      portfolio.update_file_metadata(
+        curKey,
+        newDesc,
+        Number.isFinite(newOrder) ? newOrder : undefined,
+        newFolder
+      );
+      selectedFileKey = newFolder > 0 ? `<${newFolder}>${newName || f.name}` : (newName || f.name);
+      activeFolderId = newFolder;
+      refreshState();
+      showToast("Updated file metadata");
+    } catch (err) {
+      showToast(`Update failed: ${err}`);
+    }
+  });
+
+  $("btn-remove-selected").addEventListener("click", () => {
+    if (!selectedFileKey) return;
+    try {
+      portfolio.remove_file(selectedFileKey);
+      selectedFileKey = null;
+      refreshState();
+      showToast("Removed file");
+    } catch (err) {
+      showToast(`Error: ${err}`);
+    }
+  });
+
+  // Tabs
+  for (const btn of document.querySelectorAll(".tab")) {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
+      btn.classList.add("active");
+      $(`tab-${btn.dataset.tab}`).classList.add("active");
+      if (btn.dataset.tab === "objects") {
+        renderRawObjects();
+      }
+    });
+  }
+
+  $("btn-refresh-objects").addEventListener("click", renderRawObjects);
+}
+
+async function main() {
+  await init();
+  portfolio = new WasmPortfolio();
+  wireEvents();
+  if (await tryLoadSamplePortfolio()) {
+    return;
+  }
+  refreshState();
+}
+
+main();

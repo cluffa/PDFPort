@@ -1,0 +1,9 @@
+/target/
+web/pkg/
+.DS_Store
+**/.DS_Store
+
+# Local private fixtures (never commit personal documents)
+fixtures/Portfolio1.pdf
+fixtures/AnthemAppealConverted.pdf
+fixtures/anthem_appeal/

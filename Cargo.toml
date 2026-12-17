@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pdfport-core",
+    "crates/pdfport-cli",
+    "crates/pdfport-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/cluffa/PDFPort"
