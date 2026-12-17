@@ -720,9 +720,44 @@ body.simple-view.no-subfolders .breadcrumb {
 body.simple-view.no-subfolders .workspace {
   grid-template-columns: minmax(340px, 1fr) minmax(360px, 46%);
 }
-body.simple-view .topbar .btn-simple-active {
+body.simple-view .topbar .btn-simple-active,
+body.layout-side .topbar .btn-layout-active {
   background: rgba(255, 255, 255, 0.28);
   border-color: #ffffff;
+}
+
+/* Explicit Side-by-Side vs Stacked Layout Modes */
+body.layout-side .workspace {
+  grid-template-columns: 210px minmax(260px, 1fr) minmax(320px, 45%) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+body.layout-side.simple-view .workspace {
+  grid-template-columns: 185px minmax(260px, 1fr) minmax(340px, 48%) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+body.layout-side.simple-view.no-subfolders .workspace {
+  grid-template-columns: minmax(260px, 1fr) minmax(340px, 50%) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+body.layout-side .inspector-panel {
+  grid-column: auto !important;
+  border-left: 1px solid var(--grid-border) !important;
+  border-top: none !important;
+}
+
+body.layout-stacked .workspace,
+body.layout-stacked.simple-view .workspace {
+  grid-template-columns: 190px minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) minmax(260px, 46%) !important;
+}
+body.layout-stacked.simple-view.no-subfolders .workspace {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) minmax(260px, 46%) !important;
+}
+body.layout-stacked .inspector-panel {
+  grid-column: 1 / -1 !important;
+  border-left: none !important;
+  border-top: 1px solid var(--grid-border) !important;
 }
 
 .toast {
@@ -768,13 +803,19 @@ body.simple-view .topbar .btn-simple-active {
 
 @media (max-width: 680px) {
   .workspace,
-  body.simple-view .workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) minmax(240px, 42%);
+  body.simple-view .workspace,
+  body.layout-side .workspace,
+  body.layout-side.simple-view .workspace,
+  body.layout-stacked .workspace,
+  body.layout-stacked.simple-view .workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto minmax(0, 1fr) minmax(240px, 42%) !important;
   }
-  body.simple-view.no-subfolders .workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(240px, 42%);
+  body.simple-view.no-subfolders .workspace,
+  body.layout-side.simple-view.no-subfolders .workspace,
+  body.layout-stacked.simple-view.no-subfolders .workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) minmax(240px, 42%) !important;
   }
   .sidebar {
     border-right: none;
@@ -782,6 +823,8 @@ body.simple-view .topbar .btn-simple-active {
     max-height: 150px;
   }
   .inspector-panel {
-    grid-column: 1;
+    grid-column: 1 !important;
+    border-left: none !important;
+    border-top: 1px solid var(--grid-border) !important;
   }
 }

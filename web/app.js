@@ -428,9 +428,32 @@ function setSimpleView(enabled) {
   }
 }
 
+function setLayoutMode(mode) {
+  const isSide = mode === "side";
+  document.body.classList.toggle("layout-side", isSide);
+  document.body.classList.toggle("layout-stacked", !isSide);
+  const btn = $("btn-layout-toggle");
+  if (btn) {
+    btn.textContent = isSide ? "Stacked View" : "Side-by-Side";
+    btn.classList.toggle("btn-layout-active", isSide);
+  }
+  try {
+    localStorage.setItem("pdfport_layout_mode", isSide ? "side" : "stacked");
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
 function wireEvents() {
   $("btn-simple-toggle")?.addEventListener("click", () => {
     setSimpleView(!document.body.classList.contains("simple-view"));
+  });
+
+  $("btn-layout-toggle")?.addEventListener("click", () => {
+    const currentlySide =
+      document.body.classList.contains("layout-side") ||
+      (!document.body.classList.contains("layout-stacked") && window.innerWidth > 1050);
+    setLayoutMode(currentlySide ? "stacked" : "side");
   });
 
   $("open-portfolio-input").addEventListener("change", async (e) => {
@@ -584,8 +607,14 @@ async function main() {
     if (localStorage.getItem("pdfport_simple_view") === "1") {
       setSimpleView(true);
     }
+    const savedLayout = localStorage.getItem("pdfport_layout_mode");
+    if (savedLayout === "side" || savedLayout === "stacked") {
+      setLayoutMode(savedLayout);
+    } else {
+      setLayoutMode(window.innerWidth > 850 ? "side" : "stacked");
+    }
   } catch {
-    // ignore
+    setLayoutMode(window.innerWidth > 850 ? "side" : "stacked");
   }
   if (await tryLoadSamplePortfolio()) {
     return;
