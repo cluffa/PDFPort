@@ -1,4 +1,5 @@
 pub mod cover_template;
+pub mod docx_to_pdf;
 pub mod error;
 pub mod flate;
 pub mod image_to_pdf;
@@ -6,6 +7,7 @@ pub mod pdf;
 pub mod portfolio;
 pub mod writer;
 
+pub use docx_to_pdf::{docx_to_pdf, is_convertible_docx};
 pub use error::{PdfPortError, Result};
 pub use image_to_pdf::{image_to_pdf, is_convertible_image};
 pub use pdf::parser::{PdfDocument, RawObjectSummary, XrefEntry};
@@ -338,5 +340,149 @@ mod tests {
         assert!(Portfolio::is_portfolio_bytes(
             &p_nested.get_file("NestedFoldersUI.pdf").unwrap().data
         ));
+    }
+
+    #[test]
+    fn convert_docx_to_pdf_by_default_and_preserve_when_opted_out() {
+        let dir = fixture_dir();
+        let docx_bytes = std::fs::read(dir.join("mixed_docs/memo.docx")).unwrap();
+        assert!(is_convertible_docx("memo.docx", &docx_bytes));
+
+        // Default add: converts memo.docx -> memo.pdf
+        let mut p = Portfolio::default();
+        let out = p
+            .add_file_detailed("memo.docx", docx_bytes.clone(), AddFileOptions::default())
+            .unwrap();
+        assert_eq!(out.added_names, vec!["memo.pdf"]);
+        assert_eq!(out.converted_docx, 1);
+        assert_eq!(out.converted_images, 0);
+
+        let pdf_file = p.get_file("memo.pdf").unwrap();
+        assert_eq!(pdf_file.mime_type, "application/pdf");
+        assert!(pdf_file.data.starts_with(b"%PDF-1.6"));
+        let parsed = PdfDocument::parse(&pdf_file.data).expect("valid converted DOCX PDF");
+        assert!(parsed.objects.len() >= 9);
+
+        // Portfolio round-trip with converted DOCX PDF
+        let ser = serialize_portfolio(&p).unwrap();
+        let reparsed = Portfolio::from_bytes(&ser).unwrap();
+        assert_eq!(reparsed.files.len(), 1);
+        assert_eq!(reparsed.files[0].name, "memo.pdf");
+
+        // Opt-out: preserves original memo.docx natively, and docx_to_pdf still works for live preview
+        let mut p_native = Portfolio::default();
+        let native_out = p_native
+            .add_file_detailed(
+                "memo.docx",
+                docx_bytes,
+                AddFileOptions {
+                    convert_docx_to_pdf: false,
+                    ..AddFileOptions::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(native_out.added_names, vec!["memo.docx"]);
+        assert_eq!(native_out.converted_docx, 0);
+        let stored = p_native.get_file("memo.docx").unwrap();
+        let (preview_name, preview_pdf) =
+            docx_to_pdf(&stored.name, &stored.data, &stored.creation_date, &stored.mod_date)
+                .unwrap();
+        assert_eq!(preview_name, "memo.pdf");
+        assert!(PdfDocument::parse(&preview_pdf).is_ok());
+
+        // Also verify Muse's full Word document fixture (`office_suite/letter.docx`) with headings & tables
+        let letter_path = dir.join("office_suite/letter.docx");
+        if letter_path.exists() {
+            let letter_bytes = std::fs::read(&letter_path).unwrap();
+            let (lname, lpdf) =
+                docx_to_pdf("letter.docx", &letter_bytes, "D:20261217120000Z", "D:20261217120000Z")
+                    .unwrap();
+            assert_eq!(lname, "letter.pdf");
+            assert!(PdfDocument::parse(&lpdf).is_ok());
+        }
+    }
+
+    #[test]
+    fn docx_converter_handles_headings_lists_tables_and_page_breaks() {
+        // Construct a minimal stored-entry ZIP containing a rich word/document.xml
+        let doc_xml = br#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly Report</w:t></w:r></w:p>
+    <w:p>
+      <w:r><w:t>Normal text with </w:t></w:r>
+      <w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r>
+      <w:r><w:t>, </w:t></w:r>
+      <w:r><w:rPr><w:i/><w:u w:val="single"/><w:color w:val="107C41"/></w:rPr><w:t>styled</w:t></w:r>
+      <w:r><w:t> &amp; smart &#x201C;quotes&#x201D;.</w:t></w:r>
+    </w:p>
+    <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/></w:numPr></w:pPr><w:r><w:t>First bullet point</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr>
+        <w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Item</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Amount</w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>License</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>$0.00</w:t></w:r></w:p></w:tc>
+      </w:tr>
+    </w:tbl>
+    <w:p><w:r><w:br w:type="page"/><w:t>Second page content</w:t></w:r></w:p>
+  </w:body>
+</w:document>"#;
+
+        let name = b"word/document.xml";
+        let mut zip = Vec::new();
+        // Local file header (method 0 = stored)
+        zip.extend_from_slice(b"PK\x03\x04");
+        zip.extend_from_slice(&20u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u32.to_le_bytes());
+        zip.extend_from_slice(&(doc_xml.len() as u32).to_le_bytes());
+        zip.extend_from_slice(&(doc_xml.len() as u32).to_le_bytes());
+        zip.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(name);
+        zip.extend_from_slice(doc_xml);
+        let cd_offset = zip.len() as u32;
+        // Central directory header
+        zip.extend_from_slice(b"PK\x01\x02");
+        zip.extend_from_slice(&20u16.to_le_bytes());
+        zip.extend_from_slice(&20u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u32.to_le_bytes());
+        zip.extend_from_slice(&(doc_xml.len() as u32).to_le_bytes());
+        zip.extend_from_slice(&(doc_xml.len() as u32).to_le_bytes());
+        zip.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u32.to_le_bytes());
+        zip.extend_from_slice(&0u32.to_le_bytes());
+        zip.extend_from_slice(name);
+        let cd_size = (zip.len() as u32) - cd_offset;
+        // End of central directory
+        zip.extend_from_slice(b"PK\x05\x06");
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&1u16.to_le_bytes());
+        zip.extend_from_slice(&1u16.to_le_bytes());
+        zip.extend_from_slice(&cd_size.to_le_bytes());
+        zip.extend_from_slice(&cd_offset.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+
+        let (pdf_name, pdf_bytes) =
+            docx_to_pdf("Report.docx", &zip, "D:20261217120000Z", "D:20261217120000Z").unwrap();
+        assert_eq!(pdf_name, "Report.pdf");
+        let parsed = PdfDocument::parse(&pdf_bytes).expect("parse 2-page converted DOCX PDF");
+        let pages_dict = parsed.objects.get(&2).unwrap().as_dict().unwrap();
+        assert_eq!(pages_dict.get("Count").and_then(|v| v.as_int()), Some(2));
     }
 }

@@ -1,6 +1,6 @@
 use pdfport_core::{
     AddFileOptions, DocumentMetadata, Portfolio, PortfolioFolder, SchemaField, ViewMode,
-    serialize_portfolio,
+    docx_to_pdf, is_convertible_docx, serialize_portfolio,
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -115,6 +115,28 @@ impl WasmPortfolio {
         Ok(file.data.clone())
     }
 
+    /// Render a natively-embedded `.docx` attachment on the fly into PDF bytes for live canvas preview
+    /// without altering the stored original `.docx` file inside the portfolio.
+    pub fn preview_as_pdf(&self, key: &str) -> Result<Vec<u8>, JsValue> {
+        let file = self
+            .inner
+            .get_file(key)
+            .ok_or_else(|| JsValue::from_str(&format!("file not found: {key}")))?;
+        if file.mime_type == "application/pdf" {
+            return Ok(file.data.clone());
+        }
+        if is_convertible_docx(&file.name, &file.data) {
+            let (_, pdf_bytes) =
+                docx_to_pdf(&file.name, &file.data, &file.creation_date, &file.mod_date)
+                    .map_err(to_js_err)?;
+            return Ok(pdf_bytes);
+        }
+        Err(JsValue::from_str(&format!(
+            "cannot render '{}' as PDF preview",
+            file.name
+        )))
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn add_file(
         &mut self,
@@ -127,6 +149,7 @@ impl WasmPortfolio {
         unpack_portfolios: Option<bool>,
     ) -> Result<String, JsValue> {
         let now = now_pdf_date_js();
+        let convert = convert_images_to_pdf.unwrap_or(true);
         let outcome = self
             .inner
             .add_file_detailed(
@@ -138,7 +161,8 @@ impl WasmPortfolio {
                     creation_date: Some(now.clone()),
                     mod_date: Some(now),
                     deduplicate_stem,
-                    convert_images_to_pdf: convert_images_to_pdf.unwrap_or(true),
+                    convert_images_to_pdf: convert,
+                    convert_docx_to_pdf: convert,
                     unpack_portfolios: unpack_portfolios.unwrap_or(true),
                 },
             )

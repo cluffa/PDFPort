@@ -831,7 +831,22 @@ function getOrCreatePreviewSlot(file) {
     scrollLeft: 0,
   };
 
+  const isDocx =
+    file.mime_type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    file.name.toLowerCase().endsWith(".docx");
+
+  let pdfPreviewBytes = null;
   if (file.mime_type === "application/pdf") {
+    pdfPreviewBytes = bytes;
+  } else if (isDocx) {
+    try {
+      pdfPreviewBytes = portfolio.preview_as_pdf(file.key);
+    } catch {
+      pdfPreviewBytes = null;
+    }
+  }
+
+  if (pdfPreviewBytes) {
     entry.type = "pdf";
     const pdfBody = document.createElement("div");
     pdfBody.className = "pdf-body";
@@ -895,7 +910,7 @@ function getOrCreatePreviewSlot(file) {
     attachPdfInteractions(entry);
 
     const loadingTask = pdfjsLib.getDocument({
-      data: bytes.slice(),
+      data: pdfPreviewBytes.slice(),
       isEvalSupported: false,
     });
     loadingTask.promise
@@ -1172,9 +1187,10 @@ async function openPortfolioBytes(bytes, name) {
 }
 
 async function addFilesToCurrentFolder(fileList) {
-  const convertImages = $("convert-images-toggle")?.checked ?? true;
+  const convertToPdf = $("convert-images-toggle")?.checked ?? true;
   let totalAdded = 0;
-  let converted = 0;
+  let convertedImages = 0;
+  let convertedDocx = 0;
   let unpackedPortfolios = 0;
   for (const file of fileList) {
     const buf = await file.arrayBuffer();
@@ -1185,12 +1201,13 @@ async function addFilesToCurrentFolder(fileList) {
         activeFolderId,
         "",
         true,
-        convertImages,
+        convertToPdf,
         true
       )
     );
     totalAdded += outcome.added_names.length;
-    converted += outcome.converted_images;
+    convertedImages += outcome.converted_images || 0;
+    convertedDocx += outcome.converted_docx || 0;
     if (outcome.unpacked_portfolio) {
       unpackedPortfolios++;
     }
@@ -1200,8 +1217,11 @@ async function addFilesToCurrentFolder(fileList) {
   if (unpackedPortfolios > 0) {
     details.push(`extracted from ${unpackedPortfolios} portfolio${unpackedPortfolios === 1 ? "" : "s"}`);
   }
-  if (converted > 0) {
-    details.push(`${converted} image${converted === 1 ? "" : "s"} converted to PDF`);
+  if (convertedImages > 0) {
+    details.push(`${convertedImages} image${convertedImages === 1 ? "" : "s"} converted to PDF`);
+  }
+  if (convertedDocx > 0) {
+    details.push(`${convertedDocx} Word doc${convertedDocx === 1 ? "" : "s"} converted to PDF`);
   }
   const suffix = details.length ? ` (${details.join(", ")})` : "";
   showToast(`Added ${totalAdded} file(s)${suffix}`);

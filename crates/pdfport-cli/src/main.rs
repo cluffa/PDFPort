@@ -201,6 +201,7 @@ fn add_path_recursive(
                 mod_date: Some(dt),
                 deduplicate_stem: true,
                 convert_images_to_pdf,
+                convert_docx_to_pdf: convert_images_to_pdf,
                 unpack_portfolios: true,
             },
         )?;

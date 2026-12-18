@@ -200,11 +200,20 @@ pub fn compress_acrobat(input: &[u8], profile: AcrobatFlateProfile) -> Result<Ve
 
 /// Decompress a standard zlib/FlateDecode stream.
 pub fn decompress_flate(input: &[u8]) -> Result<Vec<u8>> {
+    decompress_with_window_bits(input, 15)
+}
+
+/// Decompress a raw DEFLATE stream (RFC 1951, used inside ZIP / `.docx` archives).
+pub fn decompress_raw_deflate(input: &[u8]) -> Result<Vec<u8>> {
+    decompress_with_window_bits(input, -15)
+}
+
+fn decompress_with_window_bits(input: &[u8], window_bits: i32) -> Result<Vec<u8>> {
     if input.is_empty() {
         return Ok(Vec::new());
     }
     let mut strm = z_stream::default();
-    let rc = inflate_init(&mut strm, InflateConfig { window_bits: 15 });
+    let rc = inflate_init(&mut strm, InflateConfig { window_bits });
     if rc != ReturnCode::Ok {
         return Err(PdfPortError::Compression(format!("inflate_init failed: {rc:?}")));
     }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "pdfport-v0.1.7";
+const CACHE_NAME = "pdfport-v0.1.8";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",

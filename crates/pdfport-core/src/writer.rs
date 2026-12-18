@@ -52,6 +52,7 @@ pub fn serialize_portfolio(portfolio: &Portfolio) -> Result<Vec<u8>> {
     // ci_base = fs_base + f_count (ci_count objects)
     // info_obj = ci_base + ci_count
     // part1_base = info_obj + 1
+    let has_ef_tree = f_count > 0;
     let thumb_base = 2 + f_count;
     let meta_obj = thumb_base + thumb_count;
     let core_objstm = meta_obj + 1;
@@ -60,7 +61,7 @@ pub fn serialize_portfolio(portfolio: &Portfolio) -> Result<Vec<u8>> {
     let struct_base = main_xref_obj + 1;
     let pages_obj = struct_base + 19;
     let ef_tree_obj = struct_base + 20;
-    let fs_base = struct_base + 21;
+    let fs_base = struct_base + 20 + u32::from(has_ef_tree);
     let ci_base = fs_base + f_count;
     let info_obj = ci_base + ci_count;
     let part1_base = info_obj + 1;
@@ -144,10 +145,12 @@ pub fn serialize_portfolio(portfolio: &Portfolio) -> Result<Vec<u8>> {
 
     // Build `first_objstm`
     let mut first_stm_items: Vec<(u32, Vec<u8>)> = Vec::new();
-    first_stm_items.push((
-        names_obj,
-        format!("<</EmbeddedFiles {ef_tree_obj} 0 R/JavaScript {js_names_obj} 0 R>>").into_bytes(),
-    ));
+    let names_body = if has_ef_tree {
+        format!("<</EmbeddedFiles {ef_tree_obj} 0 R/JavaScript {js_names_obj} 0 R>>")
+    } else {
+        format!("<</JavaScript {js_names_obj} 0 R>>")
+    };
+    first_stm_items.push((names_obj, names_body.into_bytes()));
     first_stm_items.push((
         js_names_obj,
         format!("<</Names[(ADBE::FileAttachmentsCompatibility\0){js_action_obj} 0 R]>>")
@@ -301,15 +304,17 @@ pub fn serialize_portfolio(portfolio: &Portfolio) -> Result<Vec<u8>> {
         format!("<</Count 1/Kids[{page_obj} 0 R]/Type/Pages>>").into_bytes(),
     ));
 
-    // EmbeddedFiles name tree (`ef_tree_obj`)
-    let mut ef_names_dict = Vec::from(b"<</Names[".as_slice());
-    for (idx, file) in files.iter().enumerate() {
-        let fs_num = fs_base + idx as u32;
-        ef_names_dict.extend_from_slice(&encode_pdf_utf16be_literal(&file.embedded_key()));
-        ef_names_dict.extend_from_slice(format!("{fs_num} 0 R").as_bytes());
+    // EmbeddedFiles name tree (`ef_tree_obj`, omitted by Acrobat when portfolio has 0 files)
+    if has_ef_tree {
+        let mut ef_names_dict = Vec::from(b"<</Names[".as_slice());
+        for (idx, file) in files.iter().enumerate() {
+            let fs_num = fs_base + idx as u32;
+            ef_names_dict.extend_from_slice(&encode_pdf_utf16be_literal(&file.embedded_key()));
+            ef_names_dict.extend_from_slice(format!("{fs_num} 0 R").as_bytes());
+        }
+        ef_names_dict.extend_from_slice(b"]>>");
+        core_items.push((ef_tree_obj, ef_names_dict));
     }
-    ef_names_dict.extend_from_slice(b"]>>");
-    core_items.push((ef_tree_obj, ef_names_dict));
 
     // Filespecs (`fs_base .. fs_base + F - 1`)
     for (idx, file) in files.iter().enumerate() {

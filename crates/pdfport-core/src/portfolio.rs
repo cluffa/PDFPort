@@ -1,3 +1,4 @@
+use crate::docx_to_pdf::{docx_to_pdf, is_convertible_docx};
 use crate::error::{PdfPortError, Result};
 use crate::image_to_pdf::{image_to_pdf, is_convertible_image};
 use crate::pdf::object::{PdfObject, decode_pdf_text_string};
@@ -297,6 +298,8 @@ pub struct AddFileOptions {
     pub deduplicate_stem: bool,
     /// Convert supported raster images (JPG/PNG/GIF/BMP/TIFF/WebP) to PDF on add. Default: `true`.
     pub convert_images_to_pdf: bool,
+    /// Convert Microsoft Word `.docx` files to PDF on add. Default: `true`.
+    pub convert_docx_to_pdf: bool,
     /// If the added `.pdf` is itself a PDF Portfolio, automatically extract and add its files/folders
     /// into `folder_id` instead of nesting the portfolio file. Default: `true`.
     pub unpack_portfolios: bool,
@@ -311,6 +314,7 @@ impl Default for AddFileOptions {
             mod_date: None,
             deduplicate_stem: true,
             convert_images_to_pdf: true,
+            convert_docx_to_pdf: true,
             unpack_portfolios: true,
         }
     }
@@ -321,6 +325,7 @@ pub struct AddOutcome {
     pub added_names: Vec<String>,
     pub unpacked_portfolio: bool,
     pub converted_images: usize,
+    pub converted_docx: usize,
 }
 
 impl Portfolio {
@@ -671,16 +676,19 @@ impl Portfolio {
         if opts.unpack_portfolios && data.starts_with(b"%PDF-")
             && let Ok(incoming) = Self::from_bytes(&data)
         {
-            let (added_names, converted_images) = self.merge_portfolio_with_options(
-                &incoming,
-                opts.folder_id,
-                None,
-                opts.convert_images_to_pdf,
-            )?;
+            let (added_names, converted_images, converted_docx) =
+                self.merge_portfolio_with_conversions(
+                    &incoming,
+                    opts.folder_id,
+                    None,
+                    opts.convert_images_to_pdf,
+                    opts.convert_docx_to_pdf,
+                )?;
             return Ok(AddOutcome {
                 added_names,
                 unpacked_portfolio: true,
                 converted_images,
+                converted_docx,
             });
         }
 
@@ -690,10 +698,14 @@ impl Portfolio {
         let mdate = opts.mod_date.unwrap_or_else(|| cdate.clone());
 
         let mut converted_images = 0usize;
+        let mut converted_docx = 0usize;
         let (effective_name, effective_data) =
             if opts.convert_images_to_pdf && is_convertible_image(&raw_name, &data) {
                 converted_images = 1;
                 image_to_pdf(&raw_name, &data, &cdate, &mdate)?
+            } else if opts.convert_docx_to_pdf && is_convertible_docx(&raw_name, &data) {
+                converted_docx = 1;
+                docx_to_pdf(&raw_name, &data, &cdate, &mdate)?
             } else {
                 (raw_name, data)
             };
@@ -734,6 +746,7 @@ impl Portfolio {
             added_names: vec![final_name],
             unpacked_portfolio: false,
             converted_images,
+            converted_docx,
         })
     }
 
@@ -770,6 +783,7 @@ impl Portfolio {
                 mod_date,
                 deduplicate_stem,
                 convert_images_to_pdf: false,
+                convert_docx_to_pdf: false,
                 unpack_portfolios: false,
             },
         )
@@ -970,6 +984,26 @@ impl Portfolio {
         wrap_folder_name: Option<&str>,
         convert_images_to_pdf: bool,
     ) -> Result<(Vec<String>, usize)> {
+        let (names, imgs, _) = self.merge_portfolio_with_conversions(
+            other,
+            target_folder_id,
+            wrap_folder_name,
+            convert_images_to_pdf,
+            false,
+        )?;
+        Ok((names, imgs))
+    }
+
+    /// Merge another `Portfolio` into `target_folder_id`, optionally converting embedded images
+    /// and Word `.docx` files to PDF. Returns `(added_filenames, converted_image_count, converted_docx_count)`.
+    pub fn merge_portfolio_with_conversions(
+        &mut self,
+        other: &Portfolio,
+        target_folder_id: i64,
+        wrap_folder_name: Option<&str>,
+        convert_images_to_pdf: bool,
+        convert_docx_to_pdf: bool,
+    ) -> Result<(Vec<String>, usize, usize)> {
         if !self.folders.iter().any(|f| f.id == target_folder_id) {
             return Err(PdfPortError::FolderNotFound(target_folder_id));
         }
@@ -1027,6 +1061,7 @@ impl Portfolio {
 
         let mut added_names = Vec::with_capacity(ordered.len());
         let mut converted_images = 0usize;
+        let mut converted_docx = 0usize;
         for f in ordered {
             let dest_folder = *id_map.get(&f.folder_id).unwrap_or(&import_root_id);
             let mut cloned = f.clone();
@@ -1040,6 +1075,16 @@ impl Portfolio {
                 cloned.compressed_size = None;
                 cloned.thumbnail = None;
                 converted_images += 1;
+            } else if convert_docx_to_pdf && is_convertible_docx(&f.name, &f.data) {
+                let (pdf_name, pdf_bytes) =
+                    docx_to_pdf(&f.name, &f.data, &f.creation_date, &f.mod_date)?;
+                cloned.name = self.make_unique_name(&pdf_name, dest_folder, true);
+                cloned.mime_type = "application/pdf".into();
+                cloned.md5_checksum = compute_md5_hex(&pdf_bytes);
+                cloned.data = pdf_bytes;
+                cloned.compressed_size = None;
+                cloned.thumbnail = None;
+                converted_docx += 1;
             } else {
                 cloned.name = self.make_unique_name(&f.name, dest_folder, true);
             }
@@ -1056,7 +1101,7 @@ impl Portfolio {
             }
         }
 
-        Ok((added_names, converted_images))
+        Ok((added_names, converted_images, converted_docx))
     }
 }
 
