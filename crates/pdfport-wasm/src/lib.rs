@@ -1,6 +1,6 @@
 use pdfport_core::{
     AddFileOptions, DocumentMetadata, Portfolio, PortfolioFolder, SchemaField, ViewMode,
-    docx_to_pdf, is_convertible_docx, serialize_portfolio,
+    detect_docx_limitations, docx_to_pdf, is_convertible_docx, serialize_portfolio,
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -135,6 +135,20 @@ impl WasmPortfolio {
             "cannot render '{}' as PDF preview",
             file.name
         )))
+    }
+
+    /// Return JSON array of complex Word (`.docx`) layout limitation warnings for an embedded file.
+    pub fn docx_warnings_json(&self, key: &str) -> Result<String, JsValue> {
+        let file = self
+            .inner
+            .get_file(key)
+            .ok_or_else(|| JsValue::from_str(&format!("file not found: {key}")))?;
+        let warnings = if is_convertible_docx(&file.name, &file.data) {
+            detect_docx_limitations(&file.data)
+        } else {
+            Vec::new()
+        };
+        serde_json::to_string(&warnings).map_err(to_js_err)
     }
 
     #[allow(clippy::too_many_arguments)]

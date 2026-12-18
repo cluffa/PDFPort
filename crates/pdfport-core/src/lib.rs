@@ -7,7 +7,9 @@ pub mod pdf;
 pub mod portfolio;
 pub mod writer;
 
-pub use docx_to_pdf::{docx_to_pdf, is_convertible_docx};
+pub use docx_to_pdf::{
+    detect_docx_limitations, docx_to_pdf, docx_to_pdf_with_warnings, is_convertible_docx,
+};
 pub use error::{PdfPortError, Result};
 pub use image_to_pdf::{image_to_pdf, is_convertible_image};
 pub use pdf::parser::{PdfDocument, RawObjectSummary, XrefEntry};
@@ -484,5 +486,80 @@ mod tests {
         let parsed = PdfDocument::parse(&pdf_bytes).expect("parse 2-page converted DOCX PDF");
         let pages_dict = parsed.objects.get(&2).unwrap().as_dict().unwrap();
         assert_eq!(pages_dict.get("Count").and_then(|v| v.as_int()), Some(2));
+        // Simple report with headings, bullets, and standard table should have zero limitation warnings
+        assert!(detect_docx_limitations(&zip).is_empty());
+
+        // Complex DOCX with merged cells, floating drawing, text box, equation, and header triggers warnings
+        let complex_xml = br#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+            xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+  <w:body>
+    <w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Merged</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+    <w:p><w:r><w:drawing><wp:anchor/></w:drawing></w:r></w:p>
+    <w:p><w:txbxContent><w:p><w:r><w:t>Box</w:t></w:r></w:p></w:txbxContent></w:p>
+    <w:p><m:oMath><m:r><m:t>x=1</m:t></m:r></m:oMath></w:p>
+  </w:body>
+</w:document>"#;
+        let mut czip = Vec::new();
+        let entries: &[(&[u8], &[u8])] = &[
+            (b"word/document.xml", complex_xml),
+            (b"word/header1.xml", b"<w:hdr/>"),
+        ];
+        let mut cd = Vec::new();
+        for &(ename, edata) in entries {
+            let l_off = czip.len() as u32;
+            czip.extend_from_slice(b"PK\x03\x04");
+            czip.extend_from_slice(&20u16.to_le_bytes());
+            czip.extend_from_slice(&0u16.to_le_bytes());
+            czip.extend_from_slice(&0u16.to_le_bytes());
+            czip.extend_from_slice(&0u16.to_le_bytes());
+            czip.extend_from_slice(&0u16.to_le_bytes());
+            czip.extend_from_slice(&0u32.to_le_bytes());
+            czip.extend_from_slice(&(edata.len() as u32).to_le_bytes());
+            czip.extend_from_slice(&(edata.len() as u32).to_le_bytes());
+            czip.extend_from_slice(&(ename.len() as u16).to_le_bytes());
+            czip.extend_from_slice(&0u16.to_le_bytes());
+            czip.extend_from_slice(ename);
+            czip.extend_from_slice(edata);
+
+            cd.extend_from_slice(b"PK\x01\x02");
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&(edata.len() as u32).to_le_bytes());
+            cd.extend_from_slice(&(edata.len() as u32).to_le_bytes());
+            cd.extend_from_slice(&(ename.len() as u16).to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&l_off.to_le_bytes());
+            cd.extend_from_slice(ename);
+        }
+        let cd_off = czip.len() as u32;
+        czip.extend_from_slice(&cd);
+        czip.extend_from_slice(b"PK\x05\x06");
+        czip.extend_from_slice(&0u16.to_le_bytes());
+        czip.extend_from_slice(&0u16.to_le_bytes());
+        czip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        czip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        czip.extend_from_slice(&(cd.len() as u32).to_le_bytes());
+        czip.extend_from_slice(&cd_off.to_le_bytes());
+        czip.extend_from_slice(&0u16.to_le_bytes());
+
+        let (_, _, warns) =
+            docx_to_pdf_with_warnings("Complex.docx", &czip, "D:20261217120000Z", "D:20261217120000Z")
+                .unwrap();
+        assert!(warns.iter().any(|w| w == "merged table cells"));
+        assert!(warns.iter().any(|w| w == "floating/wrapped images"));
+        assert!(warns.iter().any(|w| w == "text boxes or shapes"));
+        assert!(warns.iter().any(|w| w == "math equations"));
+        assert!(warns.iter().any(|w| w == "headers/footers"));
     }
 }

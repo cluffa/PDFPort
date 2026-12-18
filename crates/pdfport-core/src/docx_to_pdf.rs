@@ -18,10 +18,6 @@ pub fn is_convertible_docx(filename: &str, data: &[u8]) -> bool {
 /// Convert a Microsoft Word `.docx` document into a multi-page PDF 1.6 document purely in Rust
 /// with zero external runtime dependencies.
 ///
-/// Supports headings, paragraphs, bold/italic/underline, font sizes, text colors, alignment,
-/// bullet/numbered list indentation, explicit page breaks, tables with multi-line wrapped cells,
-/// and embedded raster images (`word/media/*`).
-///
 /// Returns `(new_pdf_filename, pdf_bytes)`.
 pub fn docx_to_pdf(
     filename: &str,
@@ -29,10 +25,24 @@ pub fn docx_to_pdf(
     creation_date: &str,
     mod_date: &str,
 ) -> Result<(String, Vec<u8>)> {
+    let (name, bytes, _) = docx_to_pdf_with_warnings(filename, data, creation_date, mod_date)?;
+    Ok((name, bytes))
+}
+
+/// Convert a `.docx` document to PDF and also return human-readable warnings for any complex
+/// Word features detected (such as merged table cells, charts/SmartArt, text boxes, floating
+/// images, equations, headers/footers, or non-Latin characters) where exporting to PDF directly
+/// from Word first is recommended for exact layout.
+pub fn docx_to_pdf_with_warnings(
+    filename: &str,
+    data: &[u8],
+    creation_date: &str,
+    mod_date: &str,
+) -> Result<(String, Vec<u8>, Vec<String>)> {
     let (stem, _) = split_stem_ext(filename);
     let pdf_name = format!("{stem}.pdf");
 
-    let entries = read_zip_entries(data)?;
+    let (entries, all_names) = read_zip_entries_with_names(data)?;
     let doc_xml = entries
         .get("word/document.xml")
         .ok_or_else(|| PdfPortError::InvalidArgument(format!("'{filename}' is missing word/document.xml")))?;
@@ -45,9 +55,28 @@ pub fn docx_to_pdf(
         .map(parse_rels_xml)
         .unwrap_or_default();
 
-    let blocks = parse_document_xml(doc_str);
+    let (blocks, mut warnings) = parse_document_xml_with_warnings(doc_str, &all_names);
     let pdf_bytes = render_blocks_to_pdf(&blocks, &rels, &entries, creation_date, mod_date)?;
-    Ok((pdf_name, pdf_bytes))
+    warnings.sort();
+    warnings.dedup();
+    Ok((pdf_name, pdf_bytes, warnings))
+}
+
+/// Inspect a `.docx` archive and return any detected complex-feature limitations without rendering.
+pub fn detect_docx_limitations(data: &[u8]) -> Vec<String> {
+    let Ok((entries, all_names)) = read_zip_entries_with_names(data) else {
+        return Vec::new();
+    };
+    let Some(doc_xml) = entries.get("word/document.xml") else {
+        return Vec::new();
+    };
+    let Ok(doc_str) = std::str::from_utf8(doc_xml) else {
+        return Vec::new();
+    };
+    let (_, mut warnings) = parse_document_xml_with_warnings(doc_str, &all_names);
+    warnings.sort();
+    warnings.dedup();
+    warnings
 }
 
 // ---------------------------------------------------------------------------
@@ -67,7 +96,9 @@ fn read_u32_le(b: &[u8], off: usize) -> Option<u32> {
     ]))
 }
 
-fn read_zip_entries(data: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
+type ZipContents = (BTreeMap<String, Vec<u8>>, Vec<String>);
+
+fn read_zip_entries_with_names(data: &[u8]) -> Result<ZipContents> {
     if data.len() < 22 {
         return Err(PdfPortError::InvalidArgument("invalid ZIP/DOCX: file too short".into()));
     }
@@ -88,6 +119,7 @@ fn read_zip_entries(data: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
     let cd_offset = read_u32_le(data, eocd + 16).unwrap_or(0) as usize;
 
     let mut entries = BTreeMap::new();
+    let mut all_names = Vec::with_capacity(total_entries);
     let mut pos = cd_offset;
 
     for _ in 0..total_entries {
@@ -108,6 +140,7 @@ fn read_zip_entries(data: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
         }
         let name = String::from_utf8_lossy(&data[name_start..name_end]).replace('\\', "/");
         pos = name_end.saturating_add(extra_len).saturating_add(comment_len);
+        all_names.push(name.clone());
 
         // Only extract entries we actually need (document.xml, rels, media images)
         let needed = name == "word/document.xml"
@@ -139,7 +172,7 @@ fn read_zip_entries(data: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
         entries.insert(name, decoded);
     }
 
-    Ok(entries)
+    Ok((entries, all_names))
 }
 
 // ---------------------------------------------------------------------------
@@ -448,9 +481,30 @@ fn parse_heading_level(style: &str) -> u8 {
     }
 }
 
-fn parse_document_xml(xml: &str) -> Vec<DocBlock> {
+fn parse_document_xml_with_warnings(xml: &str, zip_names: &[String]) -> (Vec<DocBlock>, Vec<String>) {
+    let mut warnings: Vec<String> = Vec::new();
+    let mut add_warn = |msg: &str| {
+        if !warnings.iter().any(|w| w == msg) {
+            warnings.push(msg.to_string());
+        }
+    };
+
+    if zip_names
+        .iter()
+        .any(|n| n.starts_with("word/header") || n.starts_with("word/footer"))
+    {
+        add_warn("headers/footers");
+    }
+    if zip_names
+        .iter()
+        .any(|n| n.starts_with("word/charts/") || n.starts_with("word/diagrams/"))
+    {
+        add_warn("charts or SmartArt");
+    }
+
     let mut blocks = Vec::new();
     let mut in_table = false;
+    let mut table_depth = 0usize;
     let mut cur_table = DocTable::default();
     let mut cur_row: Vec<Vec<DocParagraph>> = Vec::new();
     let mut cur_cell: Vec<DocParagraph> = Vec::new();
@@ -476,14 +530,41 @@ fn parse_document_xml(xml: &str) -> Vec<DocBlock> {
             XmlEvent::Start { name, attrs, empty } => {
                 let ln = local_name(name);
                 match ln {
-                    "tbl" if !in_table => {
-                        in_table = true;
-                        cur_table = DocTable::default();
+                    "tbl" => {
+                        table_depth += 1;
+                        if table_depth > 1 {
+                            add_warn("nested tables");
+                        } else {
+                            in_table = true;
+                            cur_table = DocTable::default();
+                        }
                     }
-                    "tr" if in_table => {
+                    "gridSpan" => {
+                        if get_attr(&attrs, "val")
+                            .and_then(|v| v.parse::<u32>().ok())
+                            .is_some_and(|n| n > 1)
+                        {
+                            add_warn("merged table cells");
+                        }
+                    }
+                    "vMerge" => add_warn("merged table cells"),
+                    "anchor" => add_warn("floating/wrapped images"),
+                    "txbxContent" | "wsp" | "shape" => add_warn("text boxes or shapes"),
+                    "oMath" | "oMathPara" => add_warn("math equations"),
+                    "footnoteReference" | "endnoteReference" => add_warn("footnotes/endnotes"),
+                    "commentReference" | "ins" | "del" => add_warn("tracked changes or comments"),
+                    "cols" => {
+                        if get_attr(&attrs, "num")
+                            .and_then(|v| v.parse::<u32>().ok())
+                            .is_some_and(|n| n > 1)
+                        {
+                            add_warn("multi-column layout");
+                        }
+                    }
+                    "tr" if in_table && table_depth == 1 => {
                         cur_row = Vec::new();
                     }
-                    "tc" if in_table => {
+                    "tc" if in_table && table_depth == 1 => {
                         in_cell = true;
                         cur_cell = Vec::new();
                     }
@@ -627,6 +708,9 @@ fn parse_document_xml(xml: &str) -> Vec<DocBlock> {
             }
             XmlEvent::Text(txt) => {
                 if in_text {
+                    if txt.chars().any(|c| !is_winansi_representable(c)) {
+                        add_warn("non-Latin characters");
+                    }
                     run_text_buf.push_str(&txt);
                 }
             }
@@ -656,19 +740,22 @@ fn parse_document_xml(xml: &str) -> Vec<DocBlock> {
                         blocks.push(DocBlock::Paragraph(std::mem::take(&mut cur_para)));
                     }
                 }
-                "tc" if in_table => {
+                "tc" if in_table && table_depth == 1 => {
                     in_cell = false;
                     cur_row.push(std::mem::take(&mut cur_cell));
                 }
-                "tr" if in_table => {
+                "tr" if in_table && table_depth == 1 => {
                     if !cur_row.is_empty() {
                         cur_table.rows.push(std::mem::take(&mut cur_row));
                     }
                 }
-                "tbl" if in_table => {
-                    in_table = false;
-                    if !cur_table.rows.is_empty() {
-                        blocks.push(DocBlock::Table(std::mem::take(&mut cur_table)));
+                "tbl" if table_depth > 0 => {
+                    table_depth -= 1;
+                    if table_depth == 0 {
+                        in_table = false;
+                        if !cur_table.rows.is_empty() {
+                            blocks.push(DocBlock::Table(std::mem::take(&mut cur_table)));
+                        }
                     }
                 }
                 _ => {}
@@ -676,7 +763,14 @@ fn parse_document_xml(xml: &str) -> Vec<DocBlock> {
         }
     }
 
-    blocks
+    (blocks, warnings)
+}
+
+fn is_winansi_representable(c: char) -> bool {
+    if c == '?' {
+        return true;
+    }
+    char_to_winansi(c) != b'?'
 }
 
 // ---------------------------------------------------------------------------

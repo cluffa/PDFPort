@@ -16,6 +16,8 @@ let currentFilename = "Portfolio.pdf";
 // and preserves scroll position & zoom. Keyed by `${file.key}\0${file.md5_checksum}`.
 const MAX_CACHED_PREVIEWS = 16;
 const previewCache = new Map();
+const fileWarnings = new Map(); // file.key -> string[] of detected Word layout limitations
+const dismissedWarnings = new Set(); // file.key
 let activePreviewEntry = null;
 let prewarmTimer = null;
 let resizeRefitTimer = null;
@@ -168,11 +170,16 @@ function renderFiles() {
     if (f.key === selectedFileKey) tr.classList.add("selected");
 
     const isInit = f.key === state.initial_document;
+    const rowWarns = getWarningsForFile(f);
+    const warnTitle = rowWarns.length
+      ? `Complex Word layout (${rowWarns.join(", ")}): export to PDF from Word first for exact formatting`
+      : "";
     tr.innerHTML = `
       <td class="mono">${Number.isInteger(f.order) ? f.order : f.order.toFixed(1)}</td>
       <td class="file-name-cell">
         ${escapeHtml(f.name)}
         ${isInit ? `<span class="badge badge-init">Initial</span>` : ""}
+        ${rowWarns.length ? `<span class="badge badge-warn" title="${escapeHtml(warnTitle)}">⚠ Complex Word</span>` : ""}
         ${f.description ? `<div class="file-desc-sub">${escapeHtml(f.description)}</div>` : ""}
       </td>
       <td class="advanced-only col-type"><span class="badge">${escapeHtml(f.mime_type)}</span></td>
@@ -318,6 +325,8 @@ function clearPreviewCache() {
     prewarmTimer = null;
   }
   activePreviewEntry = null;
+  fileWarnings.clear();
+  dismissedWarnings.clear();
   for (const entry of previewCache.values()) {
     disposePreviewEntry(entry);
   }
@@ -989,6 +998,54 @@ function schedulePrewarmAdjacent(currentFile) {
   }, 180);
 }
 
+function getWarningsForFile(file) {
+  if (!file) return [];
+  if (fileWarnings.has(file.key)) {
+    return fileWarnings.get(file.key);
+  }
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".doc") && !lower.endsWith(".docx")) {
+    const warns = ["legacy .doc format"];
+    fileWarnings.set(file.key, warns);
+    return warns;
+  }
+  const isDocx =
+    file.mime_type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    lower.endsWith(".docx");
+  if (isDocx && portfolio && typeof portfolio.docx_warnings_json === "function") {
+    try {
+      const parsed = JSON.parse(portfolio.docx_warnings_json(file.key));
+      fileWarnings.set(file.key, Array.isArray(parsed) ? parsed : []);
+      return fileWarnings.get(file.key);
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function updatePreviewWarning(file) {
+  const banner = $("preview-warning");
+  const textEl = $("preview-warning-text");
+  if (!banner || !textEl) return;
+  if (!file || dismissedWarnings.has(file.key)) {
+    banner.classList.add("hidden");
+    return;
+  }
+  const warns = getWarningsForFile(file);
+  if (!warns.length) {
+    banner.classList.add("hidden");
+    return;
+  }
+  if (warns.length === 1 && warns[0] === "legacy .doc format") {
+    textEl.innerHTML =
+      "<strong>Legacy .doc format:</strong> Cannot be converted or previewed offline. Export to PDF from Word first, then add the PDF here.";
+  } else {
+    textEl.innerHTML = `<strong>Complex Word layout detected</strong> (${escapeHtml(warns.join(", "))}): Export to PDF from Word first for exact formatting.`;
+  }
+  banner.classList.remove("hidden");
+}
+
 function renderPreview() {
   prunePreviewCache();
   const file = state.files.find((f) => f.key === selectedFileKey);
@@ -1006,10 +1063,12 @@ function renderPreview() {
       entry.slot.classList.remove("active");
     }
     updatePdfToolbar(null);
+    updatePreviewWarning(null);
     return;
   }
 
   $("preview-title").textContent = file.name;
+  updatePreviewWarning(file);
   $("edit-name").value = file.name;
   $("edit-order").value = file.order;
   $("edit-desc").value = file.description;
@@ -1192,6 +1251,7 @@ async function addFilesToCurrentFolder(fileList) {
   let convertedImages = 0;
   let convertedDocx = 0;
   let unpackedPortfolios = 0;
+  const allDocxWarnings = new Set();
   for (const file of fileList) {
     const buf = await file.arrayBuffer();
     const outcome = JSON.parse(
@@ -1208,6 +1268,14 @@ async function addFilesToCurrentFolder(fileList) {
     totalAdded += outcome.added_names.length;
     convertedImages += outcome.converted_images || 0;
     convertedDocx += outcome.converted_docx || 0;
+    if (Array.isArray(outcome.docx_warnings) && outcome.docx_warnings.length > 0) {
+      for (const w of outcome.docx_warnings) allDocxWarnings.add(w);
+      for (const addedName of outcome.added_names) {
+        const key = activeFolderId > 0 ? `<${activeFolderId}>${addedName}` : addedName;
+        fileWarnings.set(key, outcome.docx_warnings);
+        dismissedWarnings.delete(key);
+      }
+    }
     if (outcome.unpacked_portfolio) {
       unpackedPortfolios++;
     }
@@ -1224,7 +1292,11 @@ async function addFilesToCurrentFolder(fileList) {
     details.push(`${convertedDocx} Word doc${convertedDocx === 1 ? "" : "s"} converted to PDF`);
   }
   const suffix = details.length ? ` (${details.join(", ")})` : "";
-  showToast(`Added ${totalAdded} file(s)${suffix}`);
+  const warnNote =
+    allDocxWarnings.size > 0
+      ? ` · ⚠ Complex Word layout detected — export to PDF from Word first for exact formatting`
+      : "";
+  showToast(`Added ${totalAdded} file(s)${suffix}${warnNote}`);
 }
 
 async function tryLoadSamplePortfolio() {
@@ -1738,6 +1810,13 @@ function wireEvents() {
   $("btn-download-file").addEventListener("click", () => {
     const f = state.files.find((x) => x.key === selectedFileKey);
     if (f) downloadEmbeddedFile(f);
+  });
+
+  $("btn-dismiss-warning")?.addEventListener("click", () => {
+    if (selectedFileKey) {
+      dismissedWarnings.add(selectedFileKey);
+    }
+    $("preview-warning")?.classList.add("hidden");
   });
 
   $("btn-pdf-sidebar")?.addEventListener("click", () => {
