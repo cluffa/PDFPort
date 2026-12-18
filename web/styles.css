@@ -344,7 +344,7 @@ body {
 .workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 230px minmax(220px, 1fr) 6px var(--inspector-width, 410px);
+  grid-template-columns: 210px minmax(220px, 1fr) 6px var(--inspector-width, 45%);
   min-height: 0;
 }
 

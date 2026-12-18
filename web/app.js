@@ -1299,7 +1299,16 @@ async function addFilesToCurrentFolder(fileList) {
   showToast(`Added ${totalAdded} file(s)${suffix}${warnNote}`);
 }
 
-async function tryLoadSamplePortfolio() {
+async function tryLoadSamplePortfolio(prefetchedResp = null) {
+  if (prefetchedResp && prefetchedResp.ok) {
+    try {
+      const buf = await prefetchedResp.arrayBuffer();
+      await openPortfolioBytes(buf, "NestedFoldersUI.pdf");
+      return true;
+    } catch {
+      // fall through to standard candidates
+    }
+  }
   for (const url of ["./sample.pdf", "../fixtures/NestedFoldersUI.pdf"]) {
     try {
       const resp = await fetch(url);
@@ -1566,7 +1575,10 @@ function updatePwaInstallUi() {
 
 function wirePwaFileHandling() {
   if (!window.__PDFPORT_DESKTOP_TOKEN__ && "serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    // Defer SW registration until after initial paint/load so precaching never contends with first load
+    setTimeout(() => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }, 1500);
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -1912,6 +1924,12 @@ function wireEvents() {
 }
 
 async function main() {
+  // Start fetching the sample portfolio in parallel with WASM compilation to flatten the waterfall
+  const samplePrefetch =
+    !window.__PDFPORT_INITIAL_FILE__ && !launchedWithExternalFile
+      ? fetch("./sample.pdf").catch(() => null)
+      : Promise.resolve(null);
+
   await init();
   portfolio = new WasmPortfolio();
   wireEvents();
@@ -1945,7 +1963,8 @@ async function main() {
   if (await tryLoadDesktopInitialFile()) {
     return;
   }
-  if (!launchedWithExternalFile && (await tryLoadSamplePortfolio())) {
+  const prefetchedResp = await samplePrefetch;
+  if (!launchedWithExternalFile && (await tryLoadSamplePortfolio(prefetchedResp))) {
     return;
   }
   if (!launchedWithExternalFile) {

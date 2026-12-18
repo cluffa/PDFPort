@@ -8,8 +8,29 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="modulepreload" href="app.js" />
+  <link rel="modulepreload" href="pkg/pdfport_wasm.js" />
+  <link rel="modulepreload" href="vendor/pdf.min.js" />
+  <link rel="preload" href="pkg/pdfport_wasm_bg.wasm" as="fetch" crossorigin />
 </head>
 <body>
+  <script>
+    (function () {
+      try {
+        var b = document.body;
+        if (localStorage.getItem("pdfport_dark_mode") === "1") b.classList.add("dark-mode");
+        if (localStorage.getItem("pdfport_simple_view") === "1") b.classList.add("simple-view");
+        var layout = localStorage.getItem("pdfport_layout_mode");
+        if (layout === "stacked") b.classList.add("layout-stacked");
+        else if (layout === "side" || window.innerWidth > 850) b.classList.add("layout-side");
+        else b.classList.add("layout-stacked");
+        var hex = localStorage.getItem("pdfport_accent_hex");
+        if (hex && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+          document.documentElement.style.setProperty("--excel-green", hex);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <header class="topbar">
     <div class="brand">
       <div class="logo">PP</div>
