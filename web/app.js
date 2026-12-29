@@ -1,10 +1,15 @@
-import init, { WasmPortfolio } from "./pkg/pdfport_wasm.js";
 import * as pdfjsLib from "./vendor/pdf.min.js";
+import { JsPortfolio } from "./js-portfolio.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   "./vendor/pdf.worker.min.js",
   import.meta.url
 ).href;
+
+let WasmPortfolioCtor = null;
+let wasmAvailable = false;
+let wasmInitSettled = false;
+let wasmInitPromise = null;
 
 let portfolio = null;
 let state = null;
@@ -202,7 +207,70 @@ function renderViewerDrawer() {
   }
 }
 
+function activateJsOnlyMode() {
+  wasmAvailable = false;
+  document.body.classList.add("js-only-mode");
+  $("js-only-badge")?.classList.remove("hidden");
+  $("js-only-settings-section")?.classList.remove("hidden");
+  if (!viewerMode) {
+    setViewerMode(true);
+  }
+}
+
+async function initWasmEngine(forceJsOnly = false) {
+  if (forceJsOnly || typeof WebAssembly === "undefined") {
+    wasmInitSettled = true;
+    activateJsOnlyMode();
+    return false;
+  }
+  try {
+    const mod = await import("./pkg/pdfport_wasm.js");
+    await mod.default();
+    if (typeof mod.WasmPortfolio !== "function") {
+      throw new Error("WasmPortfolio export missing");
+    }
+    WasmPortfolioCtor = mod.WasmPortfolio;
+    wasmAvailable = true;
+    wasmInitSettled = true;
+    document.body.classList.remove("js-only-mode");
+    $("js-only-badge")?.classList.add("hidden");
+    $("js-only-settings-section")?.classList.add("hidden");
+    if (!hasLoadedDocument && (!portfolio || portfolio.isReadOnly)) {
+      portfolio = new WasmPortfolioCtor();
+      refreshState();
+    }
+    return true;
+  } catch {
+    wasmInitSettled = true;
+    activateJsOnlyMode();
+    return false;
+  }
+}
+
+async function waitForWasmCheck(timeoutMs = 3000) {
+  if (wasmInitSettled || !wasmInitPromise) return wasmAvailable;
+  let timer;
+  try {
+    const result = await Promise.race([
+      wasmInitPromise,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+    if (!wasmInitSettled && result === false) {
+      activateJsOnlyMode();
+    }
+    return Boolean(result);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function setViewerMode(enabled) {
+  if (!enabled && !wasmAvailable) {
+    showToast("Pure-JS Viewer Mode is read-only (WebAssembly unavailable)");
+    return;
+  }
   viewerMode = Boolean(enabled);
   document.body.classList.toggle("viewer-mode", viewerMode);
   if (viewerMode) {
@@ -1008,7 +1076,7 @@ function getOrCreatePreviewSlot(file) {
   let pdfPreviewBytes = null;
   if (file.mime_type === "application/pdf") {
     pdfPreviewBytes = bytes;
-  } else if (isDocx) {
+  } else if (isDocx && portfolio && typeof portfolio.preview_as_pdf === "function") {
     try {
       pdfPreviewBytes = portfolio.preview_as_pdf(file.key);
     } catch {
@@ -1358,10 +1426,73 @@ function downloadEmbeddedFile(file) {
 
 async function openPortfolioBytes(bytes, name, sourceUrl = null) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  await waitForWasmCheck(3000);
+
+  if (wasmAvailable && WasmPortfolioCtor) {
+    try {
+      clearPreviewCache();
+      portfolio = WasmPortfolioCtor.from_bytes(data);
+      currentFilename = name || "Portfolio.pdf";
+      currentSourceUrl = sourceUrl;
+      hasLoadedDocument = true;
+      activeFolderId = 0;
+      selectedFileKey = null;
+      document.body.classList.remove("is-loading-doc");
+      refreshState();
+      if (state.files.length > 0) {
+        selectedFileKey = state.initial_document || state.files[0].key;
+        const selFile = state.files.find((f) => f.key === selectedFileKey);
+        if (selFile) activeFolderId = selFile.folder_id;
+        setViewerDrawerOpen(isMultiFilePortfolio());
+        renderFiles();
+        renderViewerDrawer();
+        renderPreview();
+      }
+      showToast(`Opened ${currentFilename} (${state.files.length} files)`);
+      return;
+    } catch (err) {
+      // If a regular (non-portfolio) PDF was opened, view it cleanly
+      const isPdfHeader =
+        data.length >= 5 &&
+        data[0] === 0x25 &&
+        data[1] === 0x50 &&
+        data[2] === 0x44 &&
+        data[3] === 0x46 &&
+        data[4] === 0x2d;
+      if (isPdfHeader) {
+        try {
+          clearPreviewCache();
+          portfolio = new WasmPortfolioCtor();
+          currentFilename = name || "Document.pdf";
+          currentSourceUrl = sourceUrl;
+          hasLoadedDocument = true;
+          portfolio.add_file(currentFilename, data, 0, "", true, false, false);
+          activeFolderId = 0;
+          document.body.classList.remove("is-loading-doc");
+          refreshState();
+          if (state.files.length > 0) {
+            selectedFileKey = state.files[0].key;
+            setViewerDrawerOpen(false);
+            renderFiles();
+            renderViewerDrawer();
+            renderPreview();
+          }
+          showToast(`Opened ${currentFilename}`);
+          return;
+        } catch {
+          // fall through to pure-JS PDF.js fallback
+        }
+      }
+      // Fall through to pure-JS reader if WASM failed unexpectedly
+    }
+  }
+
+  // Pure-JavaScript PDF & Portfolio reader fallback (viewer-only mode)
   try {
     clearPreviewCache();
-    portfolio = WasmPortfolio.from_bytes(data);
-    currentFilename = name || "Portfolio.pdf";
+    const jsPort = await JsPortfolio.fromBytes(pdfjsLib, data, name || "Document.pdf");
+    portfolio = jsPort;
+    currentFilename = name || "Document.pdf";
     currentSourceUrl = sourceUrl;
     hasLoadedDocument = true;
     activeFolderId = 0;
@@ -1370,45 +1501,19 @@ async function openPortfolioBytes(bytes, name, sourceUrl = null) {
     refreshState();
     if (state.files.length > 0) {
       selectedFileKey = state.initial_document || state.files[0].key;
+      const selFile = state.files.find((f) => f.key === selectedFileKey);
+      if (selFile) activeFolderId = selFile.folder_id;
       setViewerDrawerOpen(isMultiFilePortfolio());
       renderFiles();
       renderViewerDrawer();
       renderPreview();
     }
-    showToast(`Opened ${currentFilename} (${state.files.length} files)`);
+    showToast(
+      state.files.length > 1
+        ? `Opened ${currentFilename} (${state.files.length} files)`
+        : `Opened ${currentFilename}`
+    );
   } catch (err) {
-    // If a regular (non-portfolio) PDF was opened, view it cleanly
-    const isPdfHeader =
-      data.length >= 5 &&
-      data[0] === 0x25 &&
-      data[1] === 0x50 &&
-      data[2] === 0x44 &&
-      data[3] === 0x46 &&
-      data[4] === 0x2d;
-    if (isPdfHeader) {
-      try {
-        clearPreviewCache();
-        portfolio = new WasmPortfolio();
-        currentFilename = name || "Document.pdf";
-        currentSourceUrl = sourceUrl;
-        hasLoadedDocument = true;
-        portfolio.add_file(currentFilename, data, 0, "", true, false, false);
-        activeFolderId = 0;
-        document.body.classList.remove("is-loading-doc");
-        refreshState();
-        if (state.files.length > 0) {
-          selectedFileKey = state.files[0].key;
-          setViewerDrawerOpen(false);
-          renderFiles();
-          renderViewerDrawer();
-          renderPreview();
-        }
-        showToast(`Opened ${currentFilename}`);
-        return;
-      } catch {
-        // fall through to error toast
-      }
-    }
     document.body.classList.remove("is-loading-doc");
     showToast(`Failed to open PDF: ${err}`);
   }
@@ -1505,6 +1610,10 @@ async function openPortfolioFromUrl(rawUrl) {
 }
 
 async function addFilesToCurrentFolder(fileList) {
+  if (!wasmAvailable || !portfolio || portfolio.isReadOnly) {
+    showToast("Editing requires WebAssembly (currently in pure-JS Viewer Mode)");
+    return;
+  }
   const convertToPdf = $("convert-images-toggle")?.checked ?? true;
   let totalAdded = 0;
   let convertedImages = 0;
@@ -1951,13 +2060,13 @@ function wireViewerDropAndShortcuts() {
     const first = files[0];
     if (first.name.toLowerCase().endsWith(".pdf") || first.type === "application/pdf") {
       await openPortfolioBytes(await first.arrayBuffer(), first.name);
-      if (files.length > 1) {
+      if (files.length > 1 && wasmAvailable && !portfolio?.isReadOnly) {
         await addFilesToCurrentFolder(Array.from(files).slice(1));
       }
-    } else {
+    } else if (wasmAvailable && WasmPortfolioCtor) {
       // Non-PDF files dropped -> create a fresh portfolio and show them
       clearPreviewCache();
-      portfolio = new WasmPortfolio();
+      portfolio = new WasmPortfolioCtor();
       currentFilename = "Portfolio.pdf";
       currentSourceUrl = null;
       hasLoadedDocument = true;
@@ -1971,6 +2080,8 @@ function wireViewerDropAndShortcuts() {
         renderViewerDrawer();
         renderPreview();
       }
+    } else {
+      showToast("Pure-JS Viewer Mode supports PDF files and PDF Portfolios");
     }
   });
 
@@ -2158,8 +2269,12 @@ function wireEvents() {
   });
 
   $("btn-new").addEventListener("click", () => {
+    if (!wasmAvailable || !WasmPortfolioCtor) {
+      showToast("Creating portfolios requires WebAssembly");
+      return;
+    }
     clearPreviewCache();
-    portfolio = new WasmPortfolio();
+    portfolio = new WasmPortfolioCtor();
     currentFilename = "NewPortfolio.pdf";
     currentSourceUrl = null;
     hasLoadedDocument = false;
@@ -2334,14 +2449,16 @@ function wireEvents() {
 }
 
 async function main() {
-  await init();
-  portfolio = new WasmPortfolio();
-  wireEvents();
-
   const params = new URLSearchParams(window.location.search);
-  const startInEdit = params.get("mode") === "edit" || window.location.hash === "#edit";
-  viewerMode = !startInEdit;
+  const forceJsOnly = params.get("js") === "1" || typeof WebAssembly === "undefined";
+  const wantEdit = !forceJsOnly && (params.get("mode") === "edit" || window.location.hash === "#edit");
+
+  // Always start with a working pure-JS empty state and wire ALL UI controls immediately
+  // so buttons never break even if WebAssembly is blocked by a browser or corporate policy.
+  portfolio = JsPortfolio.empty();
+  viewerMode = !wantEdit;
   document.body.classList.toggle("viewer-mode", viewerMode);
+  wireEvents();
 
   try {
     if (localStorage.getItem("pdfport_dark_mode") === "1") {
@@ -2373,11 +2490,19 @@ async function main() {
 
   refreshState();
 
+  // Initialize optional Rust/WASM editor engine asynchronously with pure-JS viewer fallback
+  wasmInitPromise = initWasmEngine(forceJsOnly);
+
   if (await tryLoadDesktopInitialFile()) {
     return;
   }
   if (await tryLoadUrlParam()) {
     return;
+  }
+
+  await wasmInitPromise;
+  if (wantEdit && wasmAvailable) {
+    setViewerMode(false);
   }
   document.body.classList.remove("is-loading-doc");
 }

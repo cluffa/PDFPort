@@ -15,6 +15,7 @@ fn main() {
         ("web/theme-init.js", "theme-init.js.gz"),
         ("web/styles.css", "styles.css.gz"),
         ("web/app.js", "app.js.gz"),
+        ("web/js-portfolio.js", "js-portfolio.js.gz"),
         ("web/vendor/pdf.min.js", "pdf.min.js.gz"),
         ("web/vendor/pdf.worker.min.js", "pdf.worker.min.js.gz"),
         ("web/pkg/pdfport_wasm.js", "pdfport_wasm.js.gz"),

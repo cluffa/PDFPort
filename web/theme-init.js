@@ -3,8 +3,12 @@
     var b = document.body;
     var params = new URLSearchParams(window.location.search);
     var hash = window.location.hash || "";
-    var startInEdit = params.get("mode") === "edit" || hash === "#edit";
+    var forceJs = params.get("js") === "1" || typeof WebAssembly === "undefined";
+    var startInEdit = !forceJs && (params.get("mode") === "edit" || hash === "#edit");
 
+    if (forceJs) {
+      b.classList.add("js-only-mode");
+    }
     if (!startInEdit) {
       b.classList.add("viewer-mode", "is-empty");
     }

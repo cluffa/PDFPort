@@ -56,22 +56,24 @@ cp "${ROOT_DIR}/extension/popup.css" "${STAGE_DIR}/"
 cp "${ROOT_DIR}/extension/popup.js" "${STAGE_DIR}/"
 cp -r "${ROOT_DIR}/extension/icons" "${STAGE_DIR}/icons"
 
-# Bundle the offline viewer when web/pkg is built
+# Always bundle the offline pure-JS viewer; include WASM engine when web/pkg is built
+mkdir -p "${STAGE_DIR}/viewer"
+cp "${ROOT_DIR}/web/index.html" "${STAGE_DIR}/viewer/"
+cp "${ROOT_DIR}/web/theme-init.js" "${STAGE_DIR}/viewer/"
+cp "${ROOT_DIR}/web/styles.css" "${STAGE_DIR}/viewer/"
+cp "${ROOT_DIR}/web/app.js" "${STAGE_DIR}/viewer/"
+cp "${ROOT_DIR}/web/js-portfolio.js" "${STAGE_DIR}/viewer/"
+cp "${ROOT_DIR}/web/icon-192.png" "${STAGE_DIR}/viewer/"
+cp "${ROOT_DIR}/web/icon-512.png" "${STAGE_DIR}/viewer/"
+cp -r "${ROOT_DIR}/web/vendor" "${STAGE_DIR}/viewer/vendor"
+
 if [[ -f "${ROOT_DIR}/web/pkg/pdfport_wasm.js" && -f "${ROOT_DIR}/web/pkg/pdfport_wasm_bg.wasm" ]]; then
-  mkdir -p "${STAGE_DIR}/viewer"
-  cp "${ROOT_DIR}/web/index.html" "${STAGE_DIR}/viewer/"
-  cp "${ROOT_DIR}/web/theme-init.js" "${STAGE_DIR}/viewer/"
-  cp "${ROOT_DIR}/web/styles.css" "${STAGE_DIR}/viewer/"
-  cp "${ROOT_DIR}/web/app.js" "${STAGE_DIR}/viewer/"
-  cp "${ROOT_DIR}/web/icon-192.png" "${STAGE_DIR}/viewer/"
-  cp "${ROOT_DIR}/web/icon-512.png" "${STAGE_DIR}/viewer/"
-  cp -r "${ROOT_DIR}/web/vendor" "${STAGE_DIR}/viewer/vendor"
   mkdir -p "${STAGE_DIR}/viewer/pkg"
   cp "${ROOT_DIR}/web/pkg/pdfport_wasm.js" "${STAGE_DIR}/viewer/pkg/"
   cp "${ROOT_DIR}/web/pkg/pdfport_wasm_bg.wasm" "${STAGE_DIR}/viewer/pkg/"
-  echo "Bundled offline WASM viewer into extension/viewer/."
+  echo "Bundled offline WASM + pure-JS fallback viewer into extension/viewer/."
 else
-  echo "Warning: web/pkg/ not found. Packaging lightweight redirect-only extension (run wasm-pack first for 100% offline bundle)." >&2
+  echo "Bundled offline pure-JS viewer into extension/viewer/ (web/pkg/ not found; WASM editor disabled)." >&2
 fi
 
 rm -f "${OUT_ZIP}"

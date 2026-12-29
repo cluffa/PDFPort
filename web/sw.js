@@ -1,14 +1,17 @@
-const CACHE_NAME = "pdfport-v0.2.0";
-const PRECACHE_ASSETS = [
+const CACHE_NAME = "pdfport-v0.2.1";
+const CORE_PRECACHE_ASSETS = [
   "./",
   "./index.html",
   "./theme-init.js",
   "./styles.css",
   "./app.js",
+  "./js-portfolio.js",
   "./icon-192.png",
   "./icon-512.png",
   "./vendor/pdf.min.js",
   "./vendor/pdf.worker.min.js",
+];
+const OPTIONAL_WASM_ASSETS = [
   "./pkg/pdfport_wasm.js",
   "./pkg/pdfport_wasm_bg.wasm",
 ];
@@ -17,7 +20,11 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then(async (cache) => {
+        await cache.addAll(CORE_PRECACHE_ASSETS).catch(() => {});
+        // Cache WASM assets best-effort so locked-down networks never break SW install
+        await Promise.allSettled(OPTIONAL_WASM_ASSETS.map((url) => cache.add(url)));
+      })
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
   );

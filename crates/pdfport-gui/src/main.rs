@@ -15,6 +15,7 @@ const INDEX_HTML_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/index.htm
 const THEME_INIT_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/theme-init.js.gz"));
 const STYLES_CSS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/styles.css.gz"));
 const APP_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app.js.gz"));
+const JS_PORTFOLIO_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/js-portfolio.js.gz"));
 const PDFJS_LIB_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdf.min.js.gz"));
 const PDFJS_WORKER_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdf.worker.min.js.gz"));
 const WASM_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdfport_wasm.js.gz"));
@@ -128,6 +129,7 @@ fn serve_embedded_ui(server: Server, expected_token: String, initial_file: Optio
             "/theme-init.js" => (THEME_INIT_JS_GZ, "application/javascript; charset=utf-8"),
             "/styles.css" => (STYLES_CSS_GZ, "text/css; charset=utf-8"),
             "/app.js" => (APP_JS_GZ, "application/javascript; charset=utf-8"),
+            "/js-portfolio.js" => (JS_PORTFOLIO_JS_GZ, "application/javascript; charset=utf-8"),
             "/vendor/pdf.min.js" => (PDFJS_LIB_GZ, "application/javascript; charset=utf-8"),
             "/vendor/pdf.worker.min.js" => (PDFJS_WORKER_GZ, "application/javascript; charset=utf-8"),
             "/pkg/pdfport_wasm.js" => (WASM_JS_GZ, "application/javascript; charset=utf-8"),

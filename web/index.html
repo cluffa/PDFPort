@@ -8,9 +8,8 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="modulepreload" href="app.js" />
-  <link rel="modulepreload" href="pkg/pdfport_wasm.js" />
+  <link rel="modulepreload" href="js-portfolio.js" />
   <link rel="modulepreload" href="vendor/pdf.min.js" />
-  <link rel="preload" href="pkg/pdfport_wasm_bg.wasm" as="fetch" crossorigin />
 </head>
 <body>
   <script src="theme-init.js"></script>
@@ -38,6 +37,7 @@
         </button>
         <span id="viewer-doc-title" class="viewer-doc-title">PdfPort</span>
         <span id="viewer-doc-badge" class="viewer-doc-badge hidden"></span>
+        <span id="js-only-badge" class="viewer-js-badge hidden" title="WebAssembly unavailable — running in pure-JavaScript Viewer Mode">JS Viewer</span>
       </div>
     </div>
 
@@ -190,6 +190,12 @@
             </button>
             <div id="default-viewer-hint" class="settings-hint">
               Open browser PDFs directly in PdfPort via extension, bookmarklet, or URL—no app install needed.
+            </div>
+          </div>
+          <div class="settings-section hidden" id="js-only-settings-section">
+            <div class="settings-title">Pure-JS Viewer Mode</div>
+            <div class="settings-hint">
+              WebAssembly is unavailable in this browser or network. PdfPort is running in pure-JavaScript viewer-only mode for PDFs and read-only PDF Portfolios.
             </div>
           </div>
         </div>

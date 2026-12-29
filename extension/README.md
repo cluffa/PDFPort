@@ -7,7 +7,7 @@ Use **PdfPort** as your default in-browser PDF and Adobe PDF Portfolio viewer in
 - **Automatic PDF interception:** Opens `.pdf` links and URLs that serve `Content-Type: application/pdf` directly in PdfPort's minimalist viewer.
 - **100% offline & zero CORS limits:** Packaged builds bundle the complete Rust/WASM engine and PDF.js viewer inside the extension, so it works offline, on authenticated intranet portals, and on any website regardless of CORS headers.
 - **Local `file://` PDF support:** Enable **Allow access to file URLs** in your browser's extension settings to view local PDFs opened in browser tabs.
-- **Viewer-first with one-click Edit:** Every PDF opens in the distraction-free viewer; click **Edit** (or press `E`) whenever you need to manage embedded portfolio files, folders, metadata, or export a new Acrobat-compatible PDF Portfolio.
+- **Viewer-first with one-click Edit (and Pure-JS Fallback):** Every PDF opens in the distraction-free viewer; click **Edit** (or press `E`) whenever you need to manage embedded portfolio files, folders, metadata, or export a new Acrobat-compatible PDF Portfolio. If WebAssembly is disabled by browser or enterprise policy, the viewer automatically runs in **Pure-JS Viewer-Only Mode** for both regular PDFs and read-only PDF Portfolios.
 - **Easy pause & bypass:** Toggle PdfPort on/off anytime from the toolbar popup, or click **Original** in the viewer bar (appends `#pdfport-bypass=1`) to open a single PDF in your browser's built-in viewer.
 - **Right-click context menus:** Right-click any link or page to choose **Open link in PdfPort** or **Open this PDF in PdfPort**.
 

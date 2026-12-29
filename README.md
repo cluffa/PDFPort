@@ -13,6 +13,7 @@ PdfPort opens directly into a **clean, minimalist viewing interface** with no sa
 
 - **Minimalist Viewer (Default):** Open a local PDF/Portfolio, paste a URL, or drag and drop any `.pdf` anywhere onto the window. Regular PDFs fill the entire viewport with page thumbnails, bookmarks, zoom, and pan controls; multi-file Adobe PDF Portfolios automatically show a slim collapsible **Files** drawer.
 - **One-Click Edit Mode:** Click **Edit** (or press `E`) at any time to reveal the full **PDF Portfolio Studio** (folder tree, drag-to-reorder spreadsheet table, image & Word `.docx` conversion, metadata editor, `/Schema` & Raw PDF Object inspector, and byte-exact Acrobat Pro Portfolio export). Click **Viewer** to return to the minimalist reader instantly without losing scroll position or zoom.
+- **Automatic Pure-JS Viewer-Only Fallback:** All UI buttons wire up before WebAssembly loads. If WebAssembly is disabled or blocked (for example, by Microsoft Edge Enhanced Security Mode or a corporate network policy), or if you append `?js=1`, PdfPort automatically switches to **Pure-JS Viewer-Only Mode**—hiding the editor controls and viewing both regular PDFs and read-only Adobe PDF Portfolios using pure JavaScript (`PDF.js` + embedded attachments) with zero dead buttons.
 
 ## Set as Default Browser PDF Viewer (No App Creation)
 
@@ -44,6 +45,7 @@ Open **Default Viewer** in PdfPort and drag **↗ Open in PdfPort** to your brow
 - Pass any publicly accessible PDF URL directly to the viewer:
   `https://cluffa.com/PDFPort/?url=https://example.com/document.pdf`
 - Append `?mode=edit` (or `#edit`) to open directly in the full Portfolio Editor.
+- Append `?js=1` to force **Pure-JS Viewer-Only Mode** (zero WebAssembly).
 - Drag and drop any `.pdf` file anywhere onto the PdfPort window to view it immediately.
 
 > **Note on CORS:** When using `?url=` or the bookmarklet on the plain webpage, browsers block cross-origin fetches if the remote server does not send `Access-Control-Allow-Origin` headers. Use **Option 1 (Browser Extension)** to open PDFs on any website or intranet without CORS restrictions.
