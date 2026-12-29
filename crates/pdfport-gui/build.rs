@@ -12,13 +12,13 @@ fn main() {
 
     let assets = [
         ("web/index.html", "index.html.gz"),
+        ("web/theme-init.js", "theme-init.js.gz"),
         ("web/styles.css", "styles.css.gz"),
         ("web/app.js", "app.js.gz"),
         ("web/vendor/pdf.min.js", "pdf.min.js.gz"),
         ("web/vendor/pdf.worker.min.js", "pdf.worker.min.js.gz"),
         ("web/pkg/pdfport_wasm.js", "pdfport_wasm.js.gz"),
         ("web/pkg/pdfport_wasm_bg.wasm", "pdfport_wasm_bg.wasm.gz"),
-        ("fixtures/NestedFoldersUI.pdf", "sample.pdf.gz"),
     ];
 
     for (src_rel, dst_name) in assets {

@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "PdfPort — Minimalist PDF & Portfolio Viewer",
+  "short_name": "PdfPort",
+  "version": "0.2.0",
+  "description": "Open web and local PDFs and Adobe PDF Portfolios directly in PdfPort's minimalist local viewer — with one-click Edit mode.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PdfPort PDF Viewer",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "tabs",
+    "webRequest",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "pdfport@cluffa.com",
+      "strict_min_version": "121.0"
+    }
+  }
+}

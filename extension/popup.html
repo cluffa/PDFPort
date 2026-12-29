@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PdfPort PDF Viewer</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="popup-header">
+    <div class="popup-brand">
+      <span class="popup-logo">PP</span>
+      <div>
+        <h1>PdfPort</h1>
+        <span class="popup-sub">Default Browser PDF Viewer</span>
+      </div>
+    </div>
+    <span id="mode-pill" class="pill">Offline</span>
+  </header>
+
+  <main class="popup-body">
+    <label class="toggle-card">
+      <div>
+        <strong>Open PDFs in PdfPort</strong>
+        <span class="desc">Automatically view web &amp; local PDFs in browser tabs</span>
+      </div>
+      <input id="toggle-enabled" type="checkbox" checked />
+    </label>
+
+    <div id="file-access-card" class="info-card">
+      <div class="info-row">
+        <strong>Local <code>file://</code> PDFs</strong>
+        <span id="file-access-badge" class="pill pill-muted">Checking…</span>
+      </div>
+      <p id="file-access-hint" class="desc">
+        Enable “Allow access to file URLs” so local PDFs opened in your browser use PdfPort.
+      </p>
+      <button id="btn-ext-settings" type="button" class="btn btn-secondary btn-full">
+        Open Extension Settings
+      </button>
+    </div>
+
+    <div class="actions">
+      <button id="btn-open-current" type="button" class="btn btn-primary btn-full">
+        Open Current Tab in PdfPort
+      </button>
+      <div class="action-row">
+        <button id="btn-open-viewer" type="button" class="btn btn-secondary">New Viewer</button>
+        <button id="btn-open-editor" type="button" class="btn btn-secondary">Portfolio Editor</button>
+      </div>
+    </div>
+
+    <p id="popup-status" class="status-msg" role="status"></p>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

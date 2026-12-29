@@ -36,11 +36,22 @@ jobs:
       - name: Build WASM bundle for desktop GUI
         run: wasm-pack build crates/pdfport-wasm --target web --out-dir ../../web/pkg --release
 
+      - name: Package browser extension (.zip)
+        run: |
+          chmod +x scripts/package_extension.sh
+          ./scripts/package_extension.sh --out dist/pdfport-extension.zip
+
       - name: Upload web/pkg artifact
         uses: actions/upload-artifact@v4
         with:
           name: web-pkg
           path: web/pkg
+
+      - name: Upload browser extension artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries-extension
+          path: dist/pdfport-extension.zip
 
   build:
     name: Build ${{ matrix.label }}

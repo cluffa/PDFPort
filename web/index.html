@@ -4,8 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#107c41" />
-  <title>PdfPort — Adobe PDF Portfolio Viewer, Editor &amp; Inspector</title>
-  <link rel="manifest" href="manifest.webmanifest" />
+  <title>PdfPort — Minimalist PDF &amp; Portfolio Viewer</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="modulepreload" href="app.js" />
@@ -14,34 +13,86 @@
   <link rel="preload" href="pkg/pdfport_wasm_bg.wasm" as="fetch" crossorigin />
 </head>
 <body>
-  <script>
-    (function () {
-      try {
-        var b = document.body;
-        if (localStorage.getItem("pdfport_dark_mode") === "1") b.classList.add("dark-mode");
-        if (localStorage.getItem("pdfport_simple_view") === "1") b.classList.add("simple-view");
-        var layout = localStorage.getItem("pdfport_layout_mode");
-        if (layout === "stacked") b.classList.add("layout-stacked");
-        else if (layout === "side" || window.innerWidth > 850) b.classList.add("layout-side");
-        else b.classList.add("layout-stacked");
-        var hex = localStorage.getItem("pdfport_accent_hex");
-        if (hex && /^#[0-9a-fA-F]{6}$/.test(hex)) {
-          document.documentElement.style.setProperty("--excel-green", hex);
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <script src="theme-init.js"></script>
+
   <header class="topbar">
     <div class="brand">
       <div class="logo">PP</div>
-      <div>
+      <div class="brand-text editor-only">
         <h1>PdfPort</h1>
         <span class="subtitle">Rust + WASM Adobe PDF Portfolio Studio</span>
       </div>
+      <div class="viewer-doc-meta viewer-only">
+        <button
+          id="btn-viewer-files"
+          type="button"
+          class="btn btn-ghost btn-sm hidden"
+          title="Toggle portfolio files"
+          aria-label="Toggle portfolio files"
+          aria-expanded="false"
+        >
+          <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 3.5h12M2 8h12M2 12.5h8"/>
+          </svg>
+          <span id="viewer-files-label">Files</span>
+        </button>
+        <span id="viewer-doc-title" class="viewer-doc-title">PdfPort</span>
+        <span id="viewer-doc-badge" class="viewer-doc-badge hidden"></span>
+      </div>
     </div>
+
     <div class="toolbar">
+      <input id="open-portfolio-input" type="file" accept=".pdf,application/pdf" hidden />
+
+      <!-- Minimalist Viewer Controls -->
+      <label class="btn btn-ghost viewer-only" for="open-portfolio-input" title="Open PDF or Portfolio (Ctrl+O)" aria-label="Open PDF or Portfolio">
+        <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1.75 4.25A1.25 1.25 0 0 1 3 3h3l1.4 1.5H13A1.25 1.25 0 0 1 14.25 5.75v6A1.25 1.25 0 0 1 13 13H3a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"/>
+        </svg>
+        <span class="btn-label">Open</span>
+      </label>
+      <button
+        id="btn-default-viewer"
+        type="button"
+        class="btn btn-ghost viewer-only"
+        title="Set PdfPort as your default browser PDF viewer (no app required)"
+        aria-label="Set as default browser PDF viewer"
+      >
+        <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.25"/>
+          <path d="M1.75 8h12.5M8 1.75a9.5 9.5 0 0 1 0 12.5M8 1.75a9.5 9.5 0 0 0 0 12.5"/>
+        </svg>
+        <span class="btn-label" id="btn-default-viewer-label">Default Viewer</span>
+      </button>
+      <button
+        id="btn-toggle-edit"
+        type="button"
+        class="btn btn-accent viewer-only"
+        title="Switch to full PDF Portfolio Editor (E)"
+        aria-label="Edit PDF Portfolio"
+      >
+        <svg class="btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11.4 2.6a1.5 1.5 0 0 1 2.12 2.12L6.2 12.04l-3.1.86.86-3.1 7.44-7.2Z"/>
+        </svg>
+        <span class="btn-label">Edit</span>
+      </button>
+
+      <!-- Existing Full Editor Controls -->
+      <button
+        id="btn-exit-edit"
+        type="button"
+        class="btn btn-secondary editor-only"
+        title="Return to minimalist viewer"
+        aria-label="Return to minimalist viewer"
+      >
+        <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1.5 8s2.5-4.25 6.5-4.25S14.5 8 14.5 8s-2.5 4.25-6.5 4.25S1.5 8 1.5 8Z"/>
+          <circle cx="8" cy="8" r="1.8"/>
+        </svg>
+        <span class="btn-label">Viewer</span>
+      </button>
       <a
-        class="btn btn-secondary btn-github"
+        class="btn btn-secondary btn-github editor-only"
         href="https://github.com/cluffa/PDFPort"
         target="_blank"
         rel="noopener noreferrer"
@@ -53,36 +104,31 @@
         </svg>
         <span class="btn-label">Source</span>
       </a>
-      <label class="btn btn-secondary" for="open-portfolio-input" title="Open PDF Portfolio…" aria-label="Open PDF Portfolio">
+      <label class="btn btn-secondary editor-only" for="open-portfolio-input" title="Open PDF Portfolio…" aria-label="Open PDF Portfolio">
         <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M1.75 4.25A1.25 1.25 0 0 1 3 3h3l1.4 1.5H13A1.25 1.25 0 0 1 14.25 5.75v6A1.25 1.25 0 0 1 13 13H3a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"/>
         </svg>
         <span class="btn-label">Open…</span>
-        <input id="open-portfolio-input" type="file" accept=".pdf,application/pdf" hidden />
       </label>
-      <button id="btn-load-sample" class="btn btn-secondary advanced-only" title="Load sample portfolio" aria-label="Load sample portfolio">
-        <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3.5 2.25h6L12.75 5.5v8.25a.75.75 0 0 1-.75.75h-8.5a.75.75 0 0 1-.75-.75V3a.75.75 0 0 1 .75-.75Z"/>
-          <path d="M9.5 2.25V5.5h3.25M5.5 8.5h5M5.5 11h3.5"/>
-        </svg>
-        <span class="btn-label">Sample</span>
-      </button>
-      <button id="btn-new" class="btn btn-secondary" title="Create new empty portfolio" aria-label="Create new empty portfolio">
+      <button id="btn-new" class="btn btn-secondary editor-only" title="Create new empty portfolio" aria-label="Create new empty portfolio">
         <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3.5 2.25h6L12.75 5.5v8.25a.75.75 0 0 1-.75.75h-8.5a.75.75 0 0 1-.75-.75V3a.75.75 0 0 1 .75-.75Z"/>
           <path d="M8 7.5v4M6 9.5h4"/>
         </svg>
         <span class="btn-label">New</span>
       </button>
-      <button id="btn-export" class="btn btn-primary btn-export" title="Export Acrobat PDF Portfolio" aria-label="Export Acrobat PDF Portfolio">
+      <button id="btn-export" class="btn btn-primary btn-export editor-only" title="Export Acrobat PDF Portfolio" aria-label="Export Acrobat PDF Portfolio">
         <svg class="btn-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M8 2.25v7.5M5 7l3 3 3-3M2.5 11.75v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/>
         </svg>
         <span class="btn-label">Export PDF</span>
       </button>
+
+      <!-- Settings Menu -->
       <div class="settings-menu">
         <button
           id="btn-settings"
+          type="button"
           class="btn btn-secondary btn-settings"
           title="Quick settings"
           aria-label="Quick settings"
@@ -96,16 +142,16 @@
         </button>
         <div id="settings-popover" class="settings-popover hidden" role="dialog" aria-label="Quick settings">
           <div class="settings-section">
-            <div class="settings-title">Interface</div>
+            <div class="settings-title">Appearance</div>
             <label class="settings-toggle-row">
               <span>Dark Mode</span>
               <input id="toggle-dark-mode" type="checkbox" />
             </label>
-            <label class="settings-toggle-row">
+            <label class="settings-toggle-row editor-only">
               <span>Simple View</span>
               <input id="toggle-simple-view" type="checkbox" />
             </label>
-            <label class="settings-toggle-row">
+            <label class="settings-toggle-row editor-only">
               <span>Stacked Layout</span>
               <input id="toggle-stacked-layout" type="checkbox" />
             </label>
@@ -137,13 +183,13 @@
               <input id="custom-accent-input" type="color" value="#107c41" />
             </label>
           </div>
-          <div class="settings-section" id="pwa-settings-section">
-            <div class="settings-title">Windows / Browser Default</div>
-            <button type="button" id="btn-install-pwa" class="btn btn-sm btn-secondary btn-install-pwa">
-              Install as PDF Handler
+          <div class="settings-section" id="default-viewer-settings-section">
+            <div class="settings-title">Browser PDF Viewer</div>
+            <button type="button" id="btn-open-default-dialog" class="btn btn-sm btn-secondary btn-full">
+              Set as Default Viewer…
             </button>
-            <div id="pwa-install-hint" class="settings-hint">
-              Install via Chrome or Edge to register PdfPort in Windows “Open with” for .pdf files.
+            <div id="default-viewer-hint" class="settings-hint">
+              Open browser PDFs directly in PdfPort via extension, bookmarklet, or URL—no app install needed.
             </div>
           </div>
         </div>
@@ -151,9 +197,78 @@
     </div>
   </header>
 
+  <!-- Minimalist Empty Viewer Landing Screen (shown in viewer-mode when no PDF is loaded) -->
+  <section id="viewer-empty" class="viewer-empty" aria-label="Open a PDF">
+    <div class="viewer-landing">
+      <div id="viewer-loading-state" class="viewer-loading-state">
+        <div class="viewer-spinner" aria-hidden="true"></div>
+        <p id="viewer-loading-text">Loading PDF…</p>
+      </div>
+      <div class="viewer-landing-content">
+        <div class="viewer-landing-icon" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 5.5h13l8 8v21a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-27a2 2 0 0 1 2-2Z"/>
+            <path d="M23 5.5v8h8"/>
+            <path d="M14 21h12M14 26h8"/>
+          </svg>
+        </div>
+        <h2>Open a PDF or PDF Portfolio</h2>
+        <p class="viewer-landing-sub">
+          Minimalist, 100% local viewing in your browser. Files never leave your device.
+        </p>
+        <div class="viewer-landing-actions">
+          <label class="btn btn-accent btn-lg" for="open-portfolio-input">
+            <svg class="btn-svg" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1.75 4.25A1.25 1.25 0 0 1 3 3h3l1.4 1.5H13A1.25 1.25 0 0 1 14.25 5.75v6A1.25 1.25 0 0 1 13 13H3a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"/>
+            </svg>
+            <span>Open PDF…</span>
+          </label>
+          <button id="btn-landing-edit" type="button" class="btn btn-secondary btn-lg">
+            Create / Edit Portfolio
+          </button>
+        </div>
+
+        <form id="viewer-url-form" class="viewer-url-form">
+          <input
+            id="viewer-url-input"
+            type="url"
+            placeholder="Or open a PDF from URL (https://example.com/file.pdf)"
+            aria-label="Open PDF from URL"
+            autocomplete="url"
+          />
+          <button type="submit" class="btn btn-secondary">Open URL</button>
+        </form>
+        <div id="viewer-url-error" class="viewer-url-error hidden" role="alert"></div>
+
+        <p class="viewer-drop-note">or drag and drop any <code>.pdf</code> file anywhere on this window</p>
+
+        <div class="viewer-default-callout">
+          <span>Use PdfPort as your default browser PDF viewer (no app creation)</span>
+          <button id="btn-landing-default" type="button" class="btn-link">Set up →</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace (reused seamlessly between Minimalist Viewer and Full Editor) -->
   <main class="workspace">
-    <!-- Left Sidebar: Folders & Portfolio Settings -->
-    <aside class="sidebar">
+    <!-- Minimalist Portfolio File Drawer (viewer-mode only, for multi-file portfolios) -->
+    <aside id="viewer-drawer" class="viewer-drawer" aria-label="Portfolio files">
+      <div class="viewer-drawer-header">
+        <span class="viewer-drawer-title">Portfolio Files</span>
+        <button id="btn-close-viewer-drawer" type="button" class="btn-icon" title="Hide files" aria-label="Hide files">✕</button>
+      </div>
+      <div id="viewer-folder-list" class="viewer-folder-list hidden"></div>
+      <div id="viewer-file-list" class="viewer-file-list"></div>
+      <div class="viewer-drawer-footer">
+        <button id="btn-drawer-edit" type="button" class="btn btn-sm btn-secondary btn-full">
+          Edit Portfolio…
+        </button>
+      </div>
+    </aside>
+
+    <!-- Left Sidebar: Folders & Portfolio Settings (editor-mode) -->
+    <aside class="sidebar editor-only">
       <section class="panel-section">
         <div class="section-header">
           <h2>Folders</h2>
@@ -183,8 +298,8 @@
       </section>
     </aside>
 
-    <!-- Center Panel: Files in active folder -->
-    <section class="files-panel" id="dropzone">
+    <!-- Center Panel: Files in active folder (editor-mode) -->
+    <section class="files-panel editor-only" id="dropzone">
       <div class="files-header">
         <div class="breadcrumb" id="folder-breadcrumb">/ (Root)</div>
         <div class="files-actions">
@@ -226,15 +341,15 @@
 
     <div
       id="workspace-splitter"
-      class="workspace-splitter"
+      class="workspace-splitter editor-only"
       role="separator"
       aria-label="Resize table and preview panes"
       title="Drag to resize · Double-click to reset"
     ></div>
 
-    <!-- Right Panel: Preview, Metadata & Raw Object Inspector -->
+    <!-- Right Panel: Preview, Metadata & Raw Object Inspector (expands full-screen in viewer-mode) -->
     <aside class="inspector-panel">
-      <div class="tabs advanced-only">
+      <div class="tabs advanced-only editor-only">
         <button class="tab active" data-tab="preview">Preview &amp; Edit</button>
         <button class="tab" data-tab="schema">Schema &amp; Info</button>
         <button class="tab" data-tab="objects">Raw PDF Objects</button>
@@ -252,12 +367,24 @@
               <button id="btn-zoom-fit" class="btn-icon" title="Fit to viewer width">Fit</button>
               <button id="btn-zoom-in" class="btn-icon" title="Zoom in (+)">+</button>
             </div>
-            <button id="btn-download-file" class="btn btn-sm btn-secondary" title="Download selected file" aria-label="Download selected file">
-              <svg class="btn-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M8 2.25v7.5M5 7l3 3 3-3M2.5 11.75v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/>
-              </svg>
-              <span class="btn-label">Download</span>
-            </button>
+            <div class="preview-bar-actions">
+              <a
+                id="btn-open-original"
+                class="btn btn-sm btn-secondary hidden"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open original PDF URL in browser default viewer"
+              >
+                <span class="btn-label">Original</span>
+              </a>
+              <button id="btn-download-file" class="btn btn-sm btn-secondary" title="Download selected file" aria-label="Download selected file">
+                <svg class="btn-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8 2.25v7.5M5 7l3 3 3-3M2.5 11.75v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/>
+                </svg>
+                <span class="btn-label">Download</span>
+              </button>
+            </div>
           </div>
           <div id="preview-warning" class="preview-warning hidden" role="status">
             <span class="preview-warning-icon" aria-hidden="true">⚠</span>
@@ -265,7 +392,7 @@
             <button id="btn-dismiss-warning" type="button" class="preview-warning-close" title="Dismiss notice" aria-label="Dismiss notice">✕</button>
           </div>
           <div id="preview-stage" class="preview-stage"></div>
-          <div class="meta-editor advanced-only">
+          <div class="meta-editor advanced-only editor-only">
             <h3>File Metadata</h3>
             <div class="meta-grid">
               <div class="field">
@@ -293,14 +420,14 @@
         </div>
       </div>
 
-      <div id="tab-schema" class="tab-content">
+      <div id="tab-schema" class="tab-content editor-only">
         <h3>/Schema Columns</h3>
         <div id="schema-list" class="kv-list"></div>
         <h3>Document Metadata &amp; IDs</h3>
         <div id="doc-meta-list" class="kv-list"></div>
       </div>
 
-      <div id="tab-objects" class="tab-content">
+      <div id="tab-objects" class="tab-content editor-only">
         <div class="objects-header">
           <span id="objects-summary">Loading objects…</span>
           <button id="btn-refresh-objects" class="btn btn-sm btn-secondary">Refresh</button>
@@ -321,6 +448,115 @@
       </div>
     </aside>
   </main>
+
+  <!-- Full-window drop overlay for Viewer Mode -->
+  <div id="viewer-drop-overlay" class="viewer-drop-overlay hidden" aria-hidden="true">
+    <div class="viewer-drop-box">Drop PDF or PDF Portfolio to view</div>
+  </div>
+
+  <!-- Streamlined Default Browser PDF Viewer Dialog (No App Creation) -->
+  <dialog id="default-viewer-dialog" class="modal-dialog" aria-labelledby="default-viewer-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="default-viewer-title">Default Browser PDF Viewer</h2>
+          <p class="modal-subtitle">Open PDFs in normal browser tabs — no desktop or PWA app creation required.</p>
+        </div>
+        <button id="btn-close-default-dialog" type="button" class="btn-icon modal-close" title="Close" aria-label="Close dialog">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="ext-active-banner" class="modal-banner hidden">
+          <strong>PdfPort Browser Extension is active.</strong>
+          Web PDFs open here automatically. To also open local <code>file://</code> PDFs, enable <em>Allow access to file URLs</em> on the extension's details page.
+        </div>
+
+        <!-- Option 1: Browser Extension -->
+        <section class="setup-option setup-option-primary">
+          <div class="setup-option-head">
+            <h3>1. Browser Extension <span class="badge badge-init">Recommended · Automatic</span></h3>
+            <p>
+              Replaces the built-in browser PDF viewer in Chrome, Edge, Brave, and Firefox. Opens online PDFs,
+              authenticated intranet PDFs, and local <code>file://</code> PDFs completely offline with zero CORS limits.
+            </p>
+          </div>
+          <div class="setup-actions-row">
+            <a
+              id="btn-download-ext"
+              class="btn btn-accent"
+              href="./pdfport-extension.zip"
+              download="pdfport-extension.zip"
+            >
+              <svg class="btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 2.25v7.5M5 7l3 3 3-3M2.5 11.75v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/>
+              </svg>
+              <span>Download Extension (.zip)</span>
+            </a>
+            <button type="button" id="btn-copy-ext-page" class="btn btn-secondary">
+              Copy chrome://extensions
+            </button>
+          </div>
+          <ol class="setup-steps">
+            <li>Download and unzip <code>pdfport-extension.zip</code>.</li>
+            <li>
+              Open <code id="ext-page-label">chrome://extensions</code> (or <code>edge://extensions</code>), enable
+              <strong>Developer mode</strong>, and click <strong>Load unpacked</strong> on the unzipped folder.
+              <span class="setup-step-note">(Firefox 121+: open <code>about:debugging#/runtime/this-firefox</code> → <strong>Load Temporary Add-on</strong> → select <code>manifest.json</code>.)</span>
+            </li>
+            <li>
+              <em>Optional (local files):</em> Click <strong>Details</strong> on PdfPort → turn on
+              <strong>Allow access to file URLs</strong> so double-clicked browser PDFs open in PdfPort too.
+            </li>
+          </ol>
+        </section>
+
+        <!-- Option 2: One-Click Bookmarklet -->
+        <section class="setup-option">
+          <div class="setup-option-head">
+            <h3>2. One-Click Bookmarklet <span class="badge">Zero Install</span></h3>
+            <p>
+              Drag the button below to your browser's Bookmarks Bar. Click it whenever you're viewing any PDF tab to open it in PdfPort immediately.
+            </p>
+          </div>
+          <div class="setup-actions-row">
+            <a id="bookmarklet-link" class="btn btn-secondary bookmarklet-pill" href="#" draggable="true">
+              ↗ Open in PdfPort
+            </a>
+            <button type="button" id="btn-copy-bookmarklet" class="btn btn-sm btn-secondary">
+              Copy Bookmarklet Code
+            </button>
+          </div>
+        </section>
+
+        <!-- Option 3: Direct URL Parameter -->
+        <section class="setup-option">
+          <div class="setup-option-head">
+            <h3>3. Direct Viewer Link (<code>?url=…</code>) <span class="badge">Zero Install</span></h3>
+            <p>
+              Open or share any publicly accessible PDF in PdfPort by passing its link via <code>?url=</code>.
+              <span class="setup-step-note">(Note: browsers block cross-origin fetches on servers without CORS headers; the Extension above works on every site without CORS limits.)</span>
+            </p>
+          </div>
+          <div class="url-template-row">
+            <code id="viewer-url-template" class="url-template-code"></code>
+            <button type="button" id="btn-copy-url-template" class="btn btn-sm btn-secondary">Copy</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="modal-footer">
+        <a
+          class="btn-link"
+          href="https://github.com/cluffa/PDFPort/blob/main/extension/README.md"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Full browser setup documentation ↗
+        </a>
+        <button id="btn-done-default-dialog" type="button" class="btn btn-primary btn-sm">Done</button>
+      </div>
+    </div>
+  </dialog>
 
   <div id="toast" class="toast hidden"></div>
 

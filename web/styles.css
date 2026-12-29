@@ -312,9 +312,36 @@ body {
   background: transparent;
   cursor: pointer;
 }
-.btn-install-pwa {
+.btn-full {
   width: 100%;
   margin-bottom: 6px;
+}
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+}
+.btn-ghost:hover {
+  background: var(--surface);
+  border-color: var(--grid-border);
+}
+.btn-lg {
+  padding: 8px 16px;
+  font-size: 13px;
+}
+.btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-text);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.btn-link:hover {
+  text-decoration: underline;
 }
 .settings-hint {
   font-size: 10.5px;
@@ -800,6 +827,13 @@ body.is-resizing.layout-stacked {
   color: var(--muted);
   padding: 0 5px;
   white-space: nowrap;
+}
+
+.preview-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .preview-warning {
@@ -1403,50 +1437,7 @@ body.layout-stacked .inspector-panel {
   .preview-bar .btn-label {
     display: none;
   }
-  .preview-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--radius);
-  background: var(--warn-bg);
-  border: 1px solid var(--warn-border);
-  color: var(--warn-text);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-.preview-warning-icon {
-  flex-shrink: 0;
-  font-size: 13px;
-  line-height: 1.25;
-}
-.preview-warning-text {
-  flex: 1;
-  min-width: 0;
-}
-.preview-warning-close {
-  background: transparent;
-  border: none;
-  color: inherit;
-  opacity: 0.7;
-  cursor: pointer;
-  padding: 0 2px;
-  font-size: 12px;
-  line-height: 1;
-}
-.preview-warning-close:hover {
-  opacity: 1;
-}
-.badge-warn {
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-  color: var(--warn-text);
-  font-weight: 600;
-  margin-left: 6px;
-  white-space: nowrap;
-}
-
-.preview-stage {
+  .preview-stage {
     min-height: 160px;
   }
   .meta-editor {
@@ -1480,5 +1471,607 @@ body.layout-stacked .inspector-panel {
     width: 24px;
     height: 24px;
     font-size: 11px;
+  }
+}
+
+/* =====================================================================
+   Minimalist Viewer-First Mode (Default) & Default Browser Viewer Modal
+   ===================================================================== */
+
+.viewer-only {
+  display: none !important;
+}
+body.viewer-mode .viewer-only {
+  display: inline-flex !important;
+}
+body.viewer-mode .viewer-doc-meta.viewer-only {
+  display: flex !important;
+}
+body.viewer-mode .editor-only {
+  display: none !important;
+}
+
+/* Viewer-mode calm, slim header */
+body.viewer-mode .topbar {
+  background: var(--panel-bg);
+  color: var(--text);
+  border-bottom: 1px solid var(--grid-border);
+  padding: 6px 14px;
+  min-height: 44px;
+}
+body.viewer-mode .logo {
+  width: 24px;
+  height: 24px;
+  font-size: 10.5px;
+  background: var(--excel-green);
+  border-color: var(--excel-green-dark);
+  color: #ffffff;
+}
+body.viewer-mode .topbar .btn-secondary {
+  background: var(--panel-bg);
+  border-color: var(--cell-border);
+  color: var(--text);
+}
+body.viewer-mode .topbar .btn-secondary:hover {
+  background: var(--surface);
+  border-color: var(--muted);
+}
+body.viewer-mode .topbar .btn-accent {
+  background: var(--excel-green);
+  border-color: var(--excel-green);
+  color: #ffffff;
+}
+body.viewer-mode .topbar .btn-accent:hover {
+  background: var(--excel-green-dark);
+  border-color: var(--excel-green-dark);
+}
+body.viewer-mode .topbar .btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+}
+body.viewer-mode .topbar .btn-ghost:hover {
+  background: var(--surface);
+  border-color: var(--grid-border);
+}
+
+.viewer-doc-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.viewer-doc-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(44vw, 420px);
+}
+.viewer-doc-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--excel-green-tint);
+  border: 1px solid var(--excel-green-border);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+/* Empty Viewer Landing Screen */
+.viewer-empty {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--stage-bg);
+  overflow: auto;
+}
+body.viewer-mode.is-empty .viewer-empty {
+  display: flex;
+}
+body.viewer-mode.is-empty .workspace {
+  display: none !important;
+}
+
+.viewer-landing {
+  width: 100%;
+  max-width: 520px;
+  background: var(--panel-bg);
+  border: 1px solid var(--grid-border);
+  border-radius: 10px;
+  padding: 36px 32px 28px;
+  text-align: center;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.06);
+}
+body.dark-mode .viewer-landing {
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.32);
+}
+
+.viewer-loading-state {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 0;
+  color: var(--muted);
+}
+body.is-loading-doc .viewer-loading-state {
+  display: flex;
+}
+body.is-loading-doc .viewer-landing-content {
+  display: none;
+}
+.viewer-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid var(--grid-border);
+  border-top-color: var(--excel-green);
+  animation: pdfport-spin 0.75s linear infinite;
+}
+@keyframes pdfport-spin {
+  to { transform: rotate(360deg); }
+}
+
+.viewer-landing-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 14px;
+  border-radius: 14px;
+  background: var(--excel-green-tint);
+  border: 1px solid var(--excel-green-border);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+}
+.viewer-landing h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+.viewer-landing-sub {
+  margin: 0 0 22px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.viewer-landing-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.viewer-url-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.viewer-url-form input[type="url"] {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--cell-border);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12px;
+}
+.viewer-url-form input[type="url"]:focus {
+  outline: none;
+  border-color: var(--excel-green);
+  background: var(--panel-bg);
+}
+.viewer-url-error {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.viewer-drop-note {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.viewer-drop-note code {
+  font-family: var(--mono);
+  background: var(--surface);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.viewer-default-callout {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--grid-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: left;
+}
+
+/* Active Minimalist Viewer Workspace */
+.viewer-drawer {
+  display: none;
+}
+body.viewer-mode:not(.is-empty) .workspace,
+body.viewer-mode:not(.is-empty).simple-view .workspace,
+body.viewer-mode:not(.is-empty).layout-side .workspace,
+body.viewer-mode:not(.is-empty).layout-side.simple-view .workspace,
+body.viewer-mode:not(.is-empty).layout-side.simple-view.no-subfolders .workspace,
+body.viewer-mode:not(.is-empty).layout-stacked .workspace,
+body.viewer-mode:not(.is-empty).layout-stacked.simple-view .workspace,
+body.viewer-mode:not(.is-empty).layout-stacked.simple-view.no-subfolders .workspace {
+  display: flex !important;
+  flex-direction: row !important;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+body.viewer-mode.is-empty .workspace {
+  display: none !important;
+}
+
+body.viewer-mode.viewer-drawer-open .viewer-drawer {
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  min-width: 210px;
+  max-width: 40vw;
+  flex-shrink: 0;
+  background: var(--surface-soft);
+  border-right: 1px solid var(--grid-border);
+  min-height: 0;
+}
+
+.viewer-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--grid-border);
+  background: var(--surface);
+}
+.viewer-drawer-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.viewer-folder-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 8px 6px;
+  border-bottom: 1px solid var(--grid-border);
+}
+.viewer-folder-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--grid-border);
+  background: var(--panel-bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.viewer-folder-pill:hover {
+  background: var(--surface);
+}
+.viewer-folder-pill.active {
+  background: var(--excel-green-tint);
+  border-color: var(--excel-green);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.viewer-file-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.viewer-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font);
+  font-size: 12px;
+}
+.viewer-file-item:hover {
+  background: var(--surface);
+}
+.viewer-file-item.active {
+  background: var(--excel-green-tint);
+  border-color: var(--excel-green-border);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.viewer-file-info {
+  min-width: 0;
+  flex: 1;
+}
+.viewer-file-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-file-size {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.viewer-drawer-footer {
+  padding: 8px;
+  border-top: 1px solid var(--grid-border);
+}
+.viewer-drawer-footer .btn-full {
+  margin-bottom: 0;
+}
+
+body.viewer-mode .inspector-panel {
+  flex: 1;
+  min-width: 0;
+  border-left: none !important;
+  border-top: none !important;
+  background: var(--stage-bg);
+}
+body.viewer-mode #tab-preview {
+  padding: 0;
+  background: var(--stage-bg);
+}
+body.viewer-mode .preview-container {
+  gap: 0;
+}
+body.viewer-mode .preview-bar {
+  padding: 6px 14px;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--grid-border);
+}
+body.viewer-mode .preview-stage {
+  border: none;
+  border-radius: 0;
+}
+body.viewer-mode .preview-warning {
+  margin: 8px 12px 0;
+}
+
+/* Full-window drag-and-drop overlay */
+.viewer-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(16, 124, 65, 0.14);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.viewer-drop-box {
+  padding: 22px 34px;
+  border-radius: 10px;
+  background: var(--panel-bg);
+  border: 2px dashed var(--excel-green);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+}
+
+/* Native <dialog> Modal for Default Browser PDF Viewer */
+.modal-dialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(620px, calc(100vw - 24px));
+  width: 100%;
+  color: var(--text);
+  overflow: visible;
+}
+.modal-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(2px);
+}
+.modal-card {
+  background: var(--panel-bg);
+  border: 1px solid var(--cell-border);
+  border-radius: 10px;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.34);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 36px);
+}
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--grid-border);
+  background: var(--surface-soft);
+}
+.modal-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text);
+}
+.modal-subtitle {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.modal-close {
+  flex-shrink: 0;
+}
+.modal-body {
+  padding: 14px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.modal-banner {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--excel-green-tint);
+  border: 1px solid var(--excel-green-border);
+  color: var(--accent-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.setup-option {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--grid-border);
+  background: var(--surface-soft);
+}
+.setup-option-primary {
+  border-color: var(--excel-green-border);
+  background: var(--panel-bg);
+}
+.setup-option-head h3 {
+  margin: 0 0 5px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.setup-option-head p {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.setup-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.setup-steps {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.setup-steps li + li {
+  margin-top: 4px;
+}
+.setup-steps code,
+.modal-body code {
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--surface);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.setup-step-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.bookmarklet-pill {
+  cursor: grab;
+  border-style: dashed;
+  border-color: var(--excel-green);
+  color: var(--accent-text);
+  background: var(--excel-green-tint);
+}
+.bookmarklet-pill:hover {
+  background: var(--excel-green);
+  color: #ffffff;
+  border-color: var(--excel-green);
+}
+.url-template-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.url-template-code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 6px 8px !important;
+  border: 1px solid var(--grid-border);
+}
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--grid-border);
+  background: var(--surface-soft);
+}
+
+@media (max-width: 720px) {
+  body.viewer-mode.viewer-drawer-open .viewer-drawer {
+    position: fixed;
+    top: 44px;
+    bottom: 0;
+    left: 0;
+    width: 260px;
+    max-width: 82vw;
+    z-index: 40;
+    box-shadow: 6px 0 24px rgba(0, 0, 0, 0.25);
+  }
+  .viewer-landing {
+    padding: 24px 18px 20px;
+  }
+  .viewer-url-form {
+    flex-direction: column;
+  }
+  body.viewer-mode .topbar .btn-ghost .btn-label {
+    display: none;
+  }
+  body.viewer-mode .topbar .btn-accent .btn-label {
+    display: inline;
   }
 }

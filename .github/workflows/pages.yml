@@ -45,7 +45,8 @@ jobs:
         run: |
           mkdir -p _site
           cp -r web/* _site/
-          cp fixtures/NestedFoldersUI.pdf _site/sample.pdf
+          chmod +x scripts/package_extension.sh
+          ./scripts/package_extension.sh --out _site/pdfport-extension.zip
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

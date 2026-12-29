@@ -11,6 +11,13 @@ let state = null;
 let activeFolderId = 0;
 let selectedFileKey = null;
 let currentFilename = "Portfolio.pdf";
+let viewerMode = true;
+let hasLoadedDocument = false;
+let viewerDrawerOpen = false;
+let currentSourceUrl = null;
+const isExtensionContext =
+  window.location.protocol === "chrome-extension:" ||
+  window.location.protocol === "moz-extension:";
 
 // Keeps rendered canvas preview slots alive so switching between PDFs is instant (<1ms)
 // and preserves scroll position & zoom. Keyed by `${file.key}\0${file.md5_checksum}`.
@@ -55,12 +62,166 @@ function refreshState() {
   if (selectedFileKey && !state.files.some((f) => f.key === selectedFileKey)) {
     selectedFileKey = null;
   }
+  if (state.files.length > 0) {
+    hasLoadedDocument = true;
+  }
   document.body.classList.toggle("no-subfolders", state.folders.length <= 1);
+  updateViewerChrome();
   renderFolders();
   renderSettings();
   renderFiles();
+  renderViewerDrawer();
   renderPreview();
   renderSchemaAndMeta();
+}
+
+function isMultiFilePortfolio() {
+  return Boolean(state && (state.files.length > 1 || state.folders.length > 1));
+}
+
+function setViewerDrawerOpen(open) {
+  viewerDrawerOpen = Boolean(open && isMultiFilePortfolio());
+  document.body.classList.toggle("viewer-drawer-open", viewerDrawerOpen);
+  const btn = $("btn-viewer-files");
+  if (btn) {
+    btn.setAttribute("aria-expanded", String(viewerDrawerOpen));
+  }
+  scheduleActivePdfRefit(40);
+}
+
+function appendBypassHash(url) {
+  if (!url) return "#";
+  try {
+    const parsed = new URL(url);
+    parsed.hash = "pdfport-bypass=1";
+    return parsed.href;
+  } catch {
+    return url;
+  }
+}
+
+function updateViewerChrome() {
+  const hasDoc = Boolean(hasLoadedDocument && state && state.files.length > 0);
+  document.body.classList.toggle("is-empty", !hasDoc);
+
+  const titleEl = $("viewer-doc-title");
+  if (titleEl) {
+    titleEl.textContent = hasDoc ? currentFilename : "PdfPort";
+    titleEl.title = hasDoc ? currentFilename : "PdfPort";
+  }
+
+  document.title = hasDoc
+    ? `${currentFilename} — PdfPort`
+    : viewerMode
+      ? "PdfPort — Minimalist PDF & Portfolio Viewer"
+      : "PdfPort — Adobe PDF Portfolio Editor";
+
+  const multi = hasDoc && isMultiFilePortfolio();
+  const filesBtn = $("btn-viewer-files");
+  const filesLabel = $("viewer-files-label");
+  const badgeEl = $("viewer-doc-badge");
+  if (filesBtn) {
+    filesBtn.classList.toggle("hidden", !multi);
+    filesBtn.setAttribute("aria-expanded", String(viewerDrawerOpen && multi));
+  }
+  if (filesLabel && state) {
+    filesLabel.textContent = `Files (${state.files.length})`;
+  }
+  if (badgeEl) {
+    badgeEl.classList.toggle("hidden", !multi);
+    if (multi) {
+      badgeEl.textContent = `${state.files.length} files`;
+    }
+  }
+  if (!multi && viewerDrawerOpen) {
+    viewerDrawerOpen = false;
+    document.body.classList.remove("viewer-drawer-open");
+  }
+
+  const origBtn = $("btn-open-original");
+  if (origBtn) {
+    if (hasDoc && currentSourceUrl) {
+      origBtn.href = appendBypassHash(currentSourceUrl);
+      origBtn.classList.remove("hidden");
+    } else {
+      origBtn.classList.add("hidden");
+    }
+  }
+}
+
+function renderViewerDrawer() {
+  const folderList = $("viewer-folder-list");
+  const fileList = $("viewer-file-list");
+  if (!folderList || !fileList || !state) return;
+
+  const hasSubfolders = state.folders.length > 1;
+  folderList.classList.toggle("hidden", !hasSubfolders);
+  folderList.innerHTML = "";
+  if (hasSubfolders) {
+    for (const folder of state.folders) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `viewer-folder-pill${folder.id === activeFolderId ? " active" : ""}`;
+      btn.textContent = folder.id === 0 ? "Root" : folder.name;
+      btn.addEventListener("click", () => {
+        activeFolderId = folder.id;
+        renderFolders();
+        renderFiles();
+        renderViewerDrawer();
+      });
+      folderList.appendChild(btn);
+    }
+  }
+
+  fileList.innerHTML = "";
+  const visible = state.files
+    .filter((f) => f.folder_id === activeFolderId)
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+
+  for (const f of visible) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = `viewer-file-item${f.key === selectedFileKey ? " active" : ""}`;
+    item.title = f.name;
+    item.innerHTML = `
+      <span class="viewer-file-info">
+        <span class="viewer-file-name">${escapeHtml(f.name)}</span>
+        <span class="viewer-file-size">${formatBytes(f.size)}</span>
+      </span>
+    `;
+    item.addEventListener("click", () => {
+      selectedFileKey = f.key;
+      renderFiles();
+      renderViewerDrawer();
+      renderPreview();
+      if (window.innerWidth <= 720) {
+        setViewerDrawerOpen(false);
+      }
+    });
+    fileList.appendChild(item);
+  }
+}
+
+function setViewerMode(enabled) {
+  viewerMode = Boolean(enabled);
+  document.body.classList.toggle("viewer-mode", viewerMode);
+  if (viewerMode) {
+    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".tab-content").forEach((c) => c.classList.remove("active"));
+    document.querySelector('.tab[data-tab="preview"]')?.classList.add("active");
+    $("tab-preview")?.classList.add("active");
+    if (!selectedFileKey && state && state.files.length > 0) {
+      selectedFileKey = state.initial_document || state.files[0].key;
+      renderFiles();
+      renderViewerDrawer();
+      renderPreview();
+    }
+  } else {
+    document.body.classList.remove("is-loading-doc");
+    applySavedSplitSizes();
+  }
+  updateViewerChrome();
+  scheduleActivePdfRefit(40);
 }
 
 function renderFolders() {
@@ -1195,26 +1356,28 @@ function downloadEmbeddedFile(file) {
   downloadBlob(bytes, file.name, file.mime_type || "application/octet-stream");
 }
 
-let deferredInstallPrompt = null;
-let launchedWithExternalFile = false;
-
-async function openPortfolioBytes(bytes, name) {
+async function openPortfolioBytes(bytes, name, sourceUrl = null) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   try {
     clearPreviewCache();
     portfolio = WasmPortfolio.from_bytes(data);
     currentFilename = name || "Portfolio.pdf";
+    currentSourceUrl = sourceUrl;
+    hasLoadedDocument = true;
     activeFolderId = 0;
     selectedFileKey = null;
+    document.body.classList.remove("is-loading-doc");
     refreshState();
     if (state.files.length > 0) {
       selectedFileKey = state.initial_document || state.files[0].key;
+      setViewerDrawerOpen(isMultiFilePortfolio());
       renderFiles();
+      renderViewerDrawer();
       renderPreview();
     }
     showToast(`Opened ${currentFilename} (${state.files.length} files)`);
   } catch (err) {
-    // If a regular (non-portfolio) PDF was opened via Open With / default handler, view it cleanly
+    // If a regular (non-portfolio) PDF was opened, view it cleanly
     const isPdfHeader =
       data.length >= 5 &&
       data[0] === 0x25 &&
@@ -1227,21 +1390,117 @@ async function openPortfolioBytes(bytes, name) {
         clearPreviewCache();
         portfolio = new WasmPortfolio();
         currentFilename = name || "Document.pdf";
+        currentSourceUrl = sourceUrl;
+        hasLoadedDocument = true;
         portfolio.add_file(currentFilename, data, 0, "", true, false, false);
         activeFolderId = 0;
+        document.body.classList.remove("is-loading-doc");
         refreshState();
         if (state.files.length > 0) {
           selectedFileKey = state.files[0].key;
+          setViewerDrawerOpen(false);
           renderFiles();
+          renderViewerDrawer();
           renderPreview();
         }
-        showToast(`Opened regular PDF "${currentFilename}"`);
+        showToast(`Opened ${currentFilename}`);
         return;
       } catch {
         // fall through to error toast
       }
     }
-    showToast(`Failed to open PDF Portfolio: ${err}`);
+    document.body.classList.remove("is-loading-doc");
+    showToast(`Failed to open PDF: ${err}`);
+  }
+}
+
+function filenameFromUrl(rawUrl, contentDisposition = "") {
+  if (contentDisposition) {
+    const utfMatch = contentDisposition.match(/filename\*\s*=\s*UTF-8''([^;\r\n]+)/i);
+    if (utfMatch && utfMatch[1]) {
+      try {
+        return decodeURIComponent(utfMatch[1].trim());
+      } catch {}
+    }
+    const basicMatch = contentDisposition.match(/filename\s*=\s*"?([^";\r\n]+)"?/i);
+    if (basicMatch && basicMatch[1]) {
+      return basicMatch[1].trim();
+    }
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    const seg = parsed.pathname.split("/").filter(Boolean).pop();
+    if (seg) {
+      const decoded = decodeURIComponent(seg);
+      return decoded.toLowerCase().endsWith(".pdf") ? decoded : `${decoded}.pdf`;
+    }
+  } catch {}
+  return "Document.pdf";
+}
+
+function showViewerUrlError(msg) {
+  const el = $("viewer-url-error");
+  if (!el) return;
+  if (!msg) {
+    el.textContent = "";
+    el.classList.add("hidden");
+  } else {
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+}
+
+async function openPortfolioFromUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return false;
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    showViewerUrlError("Please enter a valid http:// or https:// PDF URL.");
+    return false;
+  }
+
+  const allowedProtocols = isExtensionContext
+    ? ["http:", "https:", "file:"]
+    : ["http:", "https:"];
+  if (!allowedProtocols.includes(parsed.protocol)) {
+    showViewerUrlError(
+      parsed.protocol === "file:"
+        ? "Browsers block websites from reading local file:// paths directly. Install the PdfPort Browser Extension (with “Allow access to file URLs”) or drag & drop the file here."
+        : "Only http:// and https:// PDF URLs are supported."
+    );
+    return false;
+  }
+
+  showViewerUrlError("");
+  document.body.classList.add("is-loading-doc");
+  const loadingText = $("viewer-loading-text");
+  if (loadingText) {
+    loadingText.textContent = `Loading ${filenameFromUrl(trimmed)}…`;
+  }
+
+  try {
+    const resp = await fetch(trimmed, {
+      credentials: isExtensionContext ? "include" : "omit",
+    });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} ${resp.statusText}`.trim());
+    }
+    const buf = await resp.arrayBuffer();
+    const fname = filenameFromUrl(trimmed, resp.headers?.get?.("content-disposition") || "");
+    await openPortfolioBytes(buf, fname, trimmed);
+    return true;
+  } catch (err) {
+    document.body.classList.remove("is-loading-doc");
+    const isCors = err instanceof TypeError || /Failed to fetch|NetworkError/i.test(String(err));
+    const msg = isCors
+      ? "This server blocked cross-origin browser access (CORS). Use the PdfPort Browser Extension (bypasses CORS and opens PDFs automatically) or download the PDF and drop it here."
+      : `Could not load PDF from URL: ${err}`;
+    showViewerUrlError(msg);
+    showToast(isCors ? "Remote server blocked CORS — use the PdfPort extension or drop the file" : `URL load failed: ${err}`);
+    return false;
   }
 }
 
@@ -1297,31 +1556,6 @@ async function addFilesToCurrentFolder(fileList) {
       ? ` · ⚠ Complex Word layout detected — export to PDF from Word first for exact formatting`
       : "";
   showToast(`Added ${totalAdded} file(s)${suffix}${warnNote}`);
-}
-
-async function tryLoadSamplePortfolio(prefetchedResp = null) {
-  if (prefetchedResp && prefetchedResp.ok) {
-    try {
-      const buf = await prefetchedResp.arrayBuffer();
-      await openPortfolioBytes(buf, "NestedFoldersUI.pdf");
-      return true;
-    } catch {
-      // fall through to standard candidates
-    }
-  }
-  for (const url of ["./sample.pdf", "../fixtures/NestedFoldersUI.pdf"]) {
-    try {
-      const resp = await fetch(url);
-      if (resp.ok) {
-        const buf = await resp.arrayBuffer();
-        await openPortfolioBytes(buf, "NestedFoldersUI.pdf");
-        return true;
-      }
-    } catch {
-      // try next candidate
-    }
-  }
-  return false;
 }
 
 function scheduleActivePdfRefit(delayMs = 80) {
@@ -1538,97 +1772,247 @@ function setDarkMode(enabled) {
   }
 }
 
-function updatePwaInstallUi() {
-  const btn = $("btn-install-pwa");
-  const hint = $("pwa-install-hint");
-  if (!btn || !hint) return;
-
-  if (window.__PDFPORT_DESKTOP_TOKEN__) {
-    btn.textContent = "Desktop App Ready";
-    btn.disabled = true;
-    hint.textContent =
-      "Right-click any .pdf in Windows → Open with → Choose another app → PdfPort → Always.";
-    return;
+function getPublicViewerBaseUrl() {
+  if (
+    (window.location.protocol === "https:" || window.location.protocol === "http:") &&
+    !window.__PDFPORT_DESKTOP_TOKEN__
+  ) {
+    return `${window.location.origin}${window.location.pathname}`;
   }
+  return "https://cluffa.com/PDFPort/";
+}
 
-  const isStandalone =
-    window.matchMedia?.("(display-mode: standalone)").matches ||
-    window.navigator.standalone === true;
+function detectBrowserExtensionsPage() {
+  const ua = navigator.userAgent || "";
+  if (/Edg\//i.test(ua)) return { name: "Edge", url: "edge://extensions" };
+  if (/Firefox\//i.test(ua)) return { name: "Firefox", url: "about:debugging#/runtime/this-firefox" };
+  if (navigator.brave) return { name: "Brave", url: "brave://extensions" };
+  return { name: "Chrome", url: "chrome://extensions" };
+}
 
-  if (isStandalone) {
-    btn.textContent = "Installed as App ✓";
-    btn.disabled = true;
-    hint.textContent =
-      "Registered with Chrome/Edge. In Windows, right-click any .pdf → Open with → PdfPort → Always.";
-  } else if (deferredInstallPrompt) {
-    btn.textContent = "Install as PDF Handler";
-    btn.disabled = false;
-    hint.textContent =
-      "Installs PdfPort via Chrome/Edge so Windows can set it as your default .pdf app.";
-  } else {
-    btn.textContent = "How to Set as Default…";
-    btn.disabled = false;
-    hint.textContent =
-      "In Chrome or Edge, click the address-bar Install icon to register PdfPort for .pdf files.";
+async function copyTextToClipboard(text, successMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(successMsg);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showToast(successMsg);
+    } catch {
+      showToast(`Copy manually: ${text}`);
+    }
+    ta.remove();
   }
 }
 
-function wirePwaFileHandling() {
-  if (!window.__PDFPORT_DESKTOP_TOKEN__ && "serviceWorker" in navigator) {
-    // Defer SW registration until after initial paint/load so precaching never contends with first load
+function openDefaultViewerDialog() {
+  const dialog = $("default-viewer-dialog");
+  if (!dialog) return;
+  $("settings-popover")?.classList.add("hidden");
+  $("btn-settings")?.setAttribute("aria-expanded", "false");
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+}
+
+function closeDefaultViewerDialog() {
+  const dialog = $("default-viewer-dialog");
+  if (!dialog) return;
+  if (typeof dialog.close === "function") {
+    if (dialog.open) dialog.close();
+  } else {
+    dialog.removeAttribute("open");
+  }
+}
+
+function wireDefaultViewerSetup() {
+  // Keep lightweight offline cache SW for regular web visits (never in extension or desktop app)
+  if (!window.__PDFPORT_DESKTOP_TOKEN__ && !isExtensionContext && "serviceWorker" in navigator) {
     setTimeout(() => {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }, 1500);
   }
 
-  window.addEventListener("beforeinstallprompt", (e) => {
+  const baseUrl = getPublicViewerBaseUrl();
+  const bookmarkletCode = `javascript:void(window.open(${JSON.stringify(baseUrl + "?url=")}+encodeURIComponent(location.href),'_blank'))`;
+  const templateUrl = `${baseUrl}?url=https://example.com/document.pdf`;
+  const browserInfo = detectBrowserExtensionsPage();
+
+  const bmLink = $("bookmarklet-link");
+  if (bmLink) {
+    bmLink.href = bookmarkletCode;
+    bmLink.addEventListener("click", (e) => {
+      e.preventDefault();
+      showToast("Drag “Open in PdfPort” to your Bookmarks Bar (or click Copy Bookmarklet Code)");
+    });
+  }
+
+  $("btn-copy-bookmarklet")?.addEventListener("click", () => {
+    copyTextToClipboard(bookmarkletCode, "Copied bookmarklet code to clipboard");
+  });
+
+  const tplEl = $("viewer-url-template");
+  if (tplEl) {
+    tplEl.textContent = templateUrl;
+  }
+  $("btn-copy-url-template")?.addEventListener("click", () => {
+    copyTextToClipboard(`${baseUrl}?url=`, "Copied viewer URL prefix to clipboard");
+  });
+
+  const copyExtBtn = $("btn-copy-ext-page");
+  const extPageLabel = $("ext-page-label");
+  if (copyExtBtn) {
+    copyExtBtn.textContent = `Copy ${browserInfo.url}`;
+    copyExtBtn.addEventListener("click", () => {
+      copyTextToClipboard(browserInfo.url, `Copied ${browserInfo.url} — paste it into your address bar`);
+    });
+  }
+  if (extPageLabel) {
+    extPageLabel.textContent = browserInfo.url;
+  }
+
+  const dlExtBtn = $("btn-download-ext");
+  if (dlExtBtn && (isExtensionContext || window.__PDFPORT_DESKTOP_TOKEN__)) {
+    dlExtBtn.href = "https://cluffa.com/PDFPort/pdfport-extension.zip";
+    dlExtBtn.target = "_blank";
+    dlExtBtn.rel = "noopener noreferrer";
+  }
+
+  // If running inside the packaged extension, reflect active state cleanly
+  if (isExtensionContext) {
+    $("ext-active-banner")?.classList.remove("hidden");
+    const navLabel = $("btn-default-viewer-label");
+    if (navLabel) navLabel.textContent = "Default Active ✓";
+    const hint = $("default-viewer-hint");
+    if (hint) hint.textContent = "PdfPort Browser Extension is active for browser PDFs.";
+  }
+
+  $("btn-default-viewer")?.addEventListener("click", openDefaultViewerDialog);
+  $("btn-landing-default")?.addEventListener("click", openDefaultViewerDialog);
+  $("btn-open-default-dialog")?.addEventListener("click", openDefaultViewerDialog);
+  $("btn-close-default-dialog")?.addEventListener("click", closeDefaultViewerDialog);
+  $("btn-done-default-dialog")?.addEventListener("click", closeDefaultViewerDialog);
+
+  const dialog = $("default-viewer-dialog");
+  dialog?.addEventListener("click", (e) => {
+    if (e.target === dialog) {
+      closeDefaultViewerDialog();
+    }
+  });
+}
+
+function wireViewerDropAndShortcuts() {
+  const overlay = $("viewer-drop-overlay");
+  let dragDepth = 0;
+
+  const isExternalFileDrag = (e) =>
+    viewerMode &&
+    !draggedFileKey &&
+    e.dataTransfer &&
+    Array.from(e.dataTransfer.types || []).includes("Files");
+
+  window.addEventListener("dragenter", (e) => {
+    if (!isExternalFileDrag(e)) return;
     e.preventDefault();
-    deferredInstallPrompt = e;
-    updatePwaInstallUi();
+    dragDepth++;
+    overlay?.classList.remove("hidden");
   });
 
-  window.addEventListener("appinstalled", () => {
-    deferredInstallPrompt = null;
-    updatePwaInstallUi();
-    showToast("Installed! Right-click any .pdf in Windows → Open with → PdfPort → Always");
+  window.addEventListener("dragover", (e) => {
+    if (!isExternalFileDrag(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
   });
 
-  $("btn-install-pwa")?.addEventListener("click", async () => {
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      try {
-        await deferredInstallPrompt.userChoice;
-      } catch {}
-      deferredInstallPrompt = null;
-      updatePwaInstallUi();
-    } else {
-      showToast("In Chrome/Edge, install this page as an App, then set PdfPort under Windows Open With");
+  window.addEventListener("dragleave", (e) => {
+    if (!viewerMode || draggedFileKey) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+      overlay?.classList.add("hidden");
     }
   });
 
-  updatePwaInstallUi();
+  window.addEventListener("drop", async (e) => {
+    if (!viewerMode || draggedFileKey) return;
+    const files = e.dataTransfer?.files;
+    if (!files || !files.length) return;
+    e.preventDefault();
+    dragDepth = 0;
+    overlay?.classList.add("hidden");
 
-  // Handle files opened via Chrome/Edge PWA file_handlers (Windows "Open with → PdfPort")
-  if ("launchQueue" in window && typeof window.launchQueue.setConsumer === "function") {
-    window.launchQueue.setConsumer(async (launchParams) => {
-      if (!launchParams?.files?.length) return;
-      launchedWithExternalFile = true;
-      try {
-        const firstHandle = launchParams.files[0];
-        const firstFile = await firstHandle.getFile();
-        await openPortfolioBytes(await firstFile.arrayBuffer(), firstFile.name);
-        if (launchParams.files.length > 1) {
-          const extras = [];
-          for (let i = 1; i < launchParams.files.length; i++) {
-            extras.push(await launchParams.files[i].getFile());
-          }
-          await addFilesToCurrentFolder(extras);
-        }
-      } catch (err) {
-        showToast(`Failed to open launched file: ${err}`);
+    const first = files[0];
+    if (first.name.toLowerCase().endsWith(".pdf") || first.type === "application/pdf") {
+      await openPortfolioBytes(await first.arrayBuffer(), first.name);
+      if (files.length > 1) {
+        await addFilesToCurrentFolder(Array.from(files).slice(1));
       }
-    });
+    } else {
+      // Non-PDF files dropped -> create a fresh portfolio and show them
+      clearPreviewCache();
+      portfolio = new WasmPortfolio();
+      currentFilename = "Portfolio.pdf";
+      currentSourceUrl = null;
+      hasLoadedDocument = true;
+      activeFolderId = 0;
+      selectedFileKey = null;
+      await addFilesToCurrentFolder(files);
+      if (state.files.length > 0) {
+        selectedFileKey = state.files[0].key;
+        setViewerDrawerOpen(isMultiFilePortfolio());
+        renderFiles();
+        renderViewerDrawer();
+        renderPreview();
+      }
+    }
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener("keydown", (e) => {
+    const dialogOpen = Boolean($("default-viewer-dialog")?.open);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
+      e.preventDefault();
+      $("open-portfolio-input")?.click();
+      return;
+    }
+    if (dialogOpen) return;
+
+    const tag = (e.target?.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) {
+      return;
+    }
+
+    if (e.key.toLowerCase() === "e" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      setViewerMode(!viewerMode);
+    } else if (activePreviewEntry && activePreviewEntry.type === "pdf" && !e.ctrlKey && !e.metaKey) {
+      if (e.key === "+" || e.key === "=") {
+        $("btn-zoom-in")?.click();
+      } else if (e.key === "-") {
+        $("btn-zoom-out")?.click();
+      } else if (e.key === "0") {
+        $("btn-zoom-fit")?.click();
+      }
+    }
+  });
+}
+
+async function tryLoadUrlParam() {
+  const params = new URLSearchParams(window.location.search);
+  let targetUrl = params.get("src") || params.get("url");
+  if (!targetUrl && window.location.hash.startsWith("#url=")) {
+    targetUrl = decodeURIComponent(window.location.hash.slice(5));
   }
+  if (!targetUrl) return false;
+  const input = $("viewer-url-input");
+  if (input) input.value = targetUrl;
+  return await openPortfolioFromUrl(targetUrl);
 }
 
 async function tryLoadDesktopInitialFile() {
@@ -1743,17 +2127,42 @@ function wireEvents() {
     e.target.value = "";
   });
 
-  $("btn-load-sample").addEventListener("click", async () => {
-    const ok = await tryLoadSamplePortfolio();
-    if (!ok) {
-      showToast("Could not load sample portfolio");
-    }
+  $("btn-toggle-edit")?.addEventListener("click", () => {
+    setViewerMode(false);
+  });
+
+  $("btn-landing-edit")?.addEventListener("click", () => {
+    setViewerMode(false);
+  });
+
+  $("btn-drawer-edit")?.addEventListener("click", () => {
+    setViewerMode(false);
+  });
+
+  $("btn-exit-edit")?.addEventListener("click", () => {
+    setViewerMode(true);
+  });
+
+  $("btn-viewer-files")?.addEventListener("click", () => {
+    setViewerDrawerOpen(!viewerDrawerOpen);
+  });
+
+  $("btn-close-viewer-drawer")?.addEventListener("click", () => {
+    setViewerDrawerOpen(false);
+  });
+
+  $("viewer-url-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = $("viewer-url-input")?.value || "";
+    await openPortfolioFromUrl(url);
   });
 
   $("btn-new").addEventListener("click", () => {
     clearPreviewCache();
     portfolio = new WasmPortfolio();
     currentFilename = "NewPortfolio.pdf";
+    currentSourceUrl = null;
+    hasLoadedDocument = false;
     activeFolderId = 0;
     selectedFileKey = null;
     refreshState();
@@ -1864,7 +2273,8 @@ function wireEvents() {
 
   wireWorkspaceSplitter();
   wireSettingsMenu();
-  wirePwaFileHandling();
+  wireDefaultViewerSetup();
+  wireViewerDropAndShortcuts();
 
   $("btn-save-meta").addEventListener("click", () => {
     const f = state.files.find((x) => x.key === selectedFileKey);
@@ -1924,15 +2334,15 @@ function wireEvents() {
 }
 
 async function main() {
-  // Start fetching the sample portfolio in parallel with WASM compilation to flatten the waterfall
-  const samplePrefetch =
-    !window.__PDFPORT_INITIAL_FILE__ && !launchedWithExternalFile
-      ? fetch("./sample.pdf").catch(() => null)
-      : Promise.resolve(null);
-
   await init();
   portfolio = new WasmPortfolio();
   wireEvents();
+
+  const params = new URLSearchParams(window.location.search);
+  const startInEdit = params.get("mode") === "edit" || window.location.hash === "#edit";
+  viewerMode = !startInEdit;
+  document.body.classList.toggle("viewer-mode", viewerMode);
+
   try {
     if (localStorage.getItem("pdfport_dark_mode") === "1") {
       document.body.classList.add("dark-mode");
@@ -1960,16 +2370,16 @@ async function main() {
   } catch {
     setLayoutMode(window.innerWidth > 850 ? "side" : "stacked");
   }
+
+  refreshState();
+
   if (await tryLoadDesktopInitialFile()) {
     return;
   }
-  const prefetchedResp = await samplePrefetch;
-  if (!launchedWithExternalFile && (await tryLoadSamplePortfolio(prefetchedResp))) {
+  if (await tryLoadUrlParam()) {
     return;
   }
-  if (!launchedWithExternalFile) {
-    refreshState();
-  }
+  document.body.classList.remove("is-loading-doc");
 }
 
 main();

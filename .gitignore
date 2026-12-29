@@ -1,6 +1,7 @@
 /target/
 /dist/
 web/pkg/
+web/pdfport-extension.zip
 .DS_Store
 **/.DS_Store
 

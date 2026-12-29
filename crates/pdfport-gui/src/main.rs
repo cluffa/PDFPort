@@ -12,13 +12,13 @@ use uuid::Uuid;
 use wry::WebViewBuilder;
 
 const INDEX_HTML_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/index.html.gz"));
+const THEME_INIT_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/theme-init.js.gz"));
 const STYLES_CSS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/styles.css.gz"));
 const APP_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app.js.gz"));
 const PDFJS_LIB_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdf.min.js.gz"));
 const PDFJS_WORKER_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdf.worker.min.js.gz"));
 const WASM_JS_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdfport_wasm.js.gz"));
 const WASM_BIN_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdfport_wasm_bg.wasm.gz"));
-const SAMPLE_PDF_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sample.pdf.gz"));
 
 fn main() -> wry::Result<()> {
     let initial_file = std::env::args_os()
@@ -45,7 +45,7 @@ fn main() -> wry::Result<()> {
     let url = format!("http://127.0.0.1:{port}/");
     let event_loop = EventLoop::new();
     let window = WindowBuilder::new()
-        .with_title("PdfPort — Adobe PDF Portfolio Studio")
+        .with_title("PdfPort — Minimalist PDF & Portfolio Viewer")
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(LogicalSize::new(820.0, 560.0))
         .build(&event_loop)
@@ -125,13 +125,13 @@ fn serve_embedded_ui(server: Server, expected_token: String, initial_file: Optio
 
         let (bytes, content_type): (&[u8], &str) = match path {
             "/" | "/index.html" => (INDEX_HTML_GZ, "text/html; charset=utf-8"),
+            "/theme-init.js" => (THEME_INIT_JS_GZ, "application/javascript; charset=utf-8"),
             "/styles.css" => (STYLES_CSS_GZ, "text/css; charset=utf-8"),
             "/app.js" => (APP_JS_GZ, "application/javascript; charset=utf-8"),
             "/vendor/pdf.min.js" => (PDFJS_LIB_GZ, "application/javascript; charset=utf-8"),
             "/vendor/pdf.worker.min.js" => (PDFJS_WORKER_GZ, "application/javascript; charset=utf-8"),
             "/pkg/pdfport_wasm.js" => (WASM_JS_GZ, "application/javascript; charset=utf-8"),
             "/pkg/pdfport_wasm_bg.wasm" => (WASM_BIN_GZ, "application/wasm"),
-            "/sample.pdf" => (SAMPLE_PDF_GZ, "application/pdf"),
             _ => {
                 let _ = request.respond(Response::from_string("Not found").with_status_code(StatusCode(404)));
                 continue;

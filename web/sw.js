@@ -1,10 +1,10 @@
-const CACHE_NAME = "pdfport-v0.1.10";
+const CACHE_NAME = "pdfport-v0.2.0";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
+  "./theme-init.js",
   "./styles.css",
   "./app.js",
-  "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
   "./vendor/pdf.min.js",
@@ -40,6 +40,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes("/__")) return;
+  if (url.pathname.endsWith(".zip")) return;
 
   // Network-first so updates deploy immediately, with offline cache fallback
   event.respondWith(
