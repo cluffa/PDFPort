@@ -1040,7 +1040,7 @@ body.is-resizing.layout-stacked {
   min-width: 0;
   height: 100%;
   overflow: auto;
-  cursor: grab;
+  cursor: default;
   background: var(--stage-bg);
   overscroll-behavior: contain;
 }
@@ -1058,6 +1058,7 @@ body.is-resizing.layout-stacked {
   margin: 0 auto;
 }
 .pdf-page-wrap {
+  position: relative;
   background: #ffffff;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.16);
   line-height: 0;
@@ -1065,6 +1066,57 @@ body.is-resizing.layout-stacked {
 }
 .pdf-page-wrap canvas {
   display: block;
+}
+
+/* PDF.js v4 selectable text layer */
+.textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  -webkit-text-size-adjust: none;
+  -moz-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 2;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer span.markedContent {
+  top: 0;
+  height: 0;
+}
+.textLayer .markedContent span:not(.markedContent) {
+  position: relative;
+}
+.textLayer ::selection {
+  background: rgba(0, 102, 204, 0.32);
+  color: transparent;
+}
+.textLayer br::selection {
+  background: transparent;
+}
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: -1;
+  cursor: default;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent {
+  top: 0;
 }
 .pdf-status {
   padding: 24px 16px;

@@ -828,7 +828,11 @@ function attachPdfInteractions(entry) {
   );
 
   scroller.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    // Allow native text selection inside PDF pages on normal left-click.
+    // Pan with middle-click anywhere, or left-click on the empty stage margin outside a page.
+    const isMiddle = e.button === 1;
+    const isMarginLeft = e.button === 0 && !e.target.closest?.(".pdf-page-wrap");
+    if (!isMiddle && !isMarginLeft) return;
     // Ignore clicks on native scrollbars
     if (e.target === scroller && (e.offsetX > scroller.clientWidth || e.offsetY > scroller.clientHeight)) {
       return;
@@ -929,12 +933,16 @@ async function renderPdfPages(entry) {
     wrap.className = "pdf-page-wrap";
     wrap.style.width = `${estW}px`;
     wrap.style.height = `${estH}px`;
+    wrap.style.setProperty("--scale-factor", String(scale));
     const canvas = document.createElement("canvas");
     canvas.style.width = `${estW}px`;
     canvas.style.height = `${estH}px`;
+    const textLayerDiv = document.createElement("div");
+    textLayerDiv.className = "textLayer";
     wrap.appendChild(canvas);
+    wrap.appendChild(textLayerDiv);
     frag.appendChild(wrap);
-    pageSlots.set(wrap, { pageNum: p, wrap, canvas, rendered: false, rendering: false });
+    pageSlots.set(wrap, { pageNum: p, wrap, canvas, textLayerDiv, rendered: false, rendering: false });
   }
 
   entry.pagesWrap.innerHTML = "";
@@ -958,6 +966,7 @@ async function renderPdfPages(entry) {
       const cssH = Math.max(1, Math.floor(viewport.height));
       ps.wrap.style.width = `${cssW}px`;
       ps.wrap.style.height = `${cssH}px`;
+      ps.wrap.style.setProperty("--scale-factor", String(viewport.scale));
       ps.canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
       ps.canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
       ps.canvas.style.width = `${cssW}px`;
@@ -972,11 +981,31 @@ async function renderPdfPages(entry) {
       entry.activeRenderTasks.add(task);
       try {
         await task.promise;
-        if (version === entry.renderVersion) {
-          ps.rendered = true;
-        }
+        if (version !== entry.renderVersion || !entry.pdfDoc) return;
+        ps.rendered = true;
       } finally {
         entry.activeRenderTasks.delete(task);
+      }
+
+      // Render selectable PDF.js text layer for native text selection & copying
+      if (
+        version === entry.renderVersion &&
+        entry.pdfDoc &&
+        ps.textLayerDiv &&
+        typeof pdfjsLib.TextLayer === "function"
+      ) {
+        ps.textLayerDiv.innerHTML = "";
+        const textLayer = new pdfjsLib.TextLayer({
+          textContentSource: page.streamTextContent(),
+          container: ps.textLayerDiv,
+          viewport,
+        });
+        entry.activeRenderTasks.add(textLayer);
+        try {
+          await textLayer.render();
+        } finally {
+          entry.activeRenderTasks.delete(textLayer);
+        }
       }
     } catch {
       // ignore cancelled page renders
