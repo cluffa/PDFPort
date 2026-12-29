@@ -1139,8 +1139,8 @@ async function renderPdfPages(entry) {
   const availWidth = getStageWidth(entry);
   const scale =
     entry.zoomMode === "fit"
-      ? Math.max(0.4, Math.min(2.5, availWidth / baseVp.width))
-      : Math.max(0.35, Math.min(4.0, entry.scale || 1));
+      ? Math.max(0.1, Math.min(2.5, availWidth / baseVp.width))
+      : Math.max(0.1, Math.min(4.0, entry.scale || 1));
 
   entry.scale = scale;
   entry.renderedWidth = availWidth;
@@ -1148,7 +1148,9 @@ async function renderPdfPages(entry) {
     updatePdfToolbar(entry);
   }
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
+  const MAX_CANVAS_DIM = 8192;
+  const MAX_CANVAS_PIXELS = 16_777_216; // 4096 x 4096 (matches PDF.js safe GPU limit)
   const estVp = firstPage.getViewport({ scale });
   const estW = Math.max(1, Math.floor(estVp.width));
   const estH = Math.max(1, Math.floor(estVp.height));
@@ -1195,16 +1197,41 @@ async function renderPdfPages(entry) {
       ps.wrap.style.width = `${cssW}px`;
       ps.wrap.style.height = `${cssH}px`;
       ps.wrap.style.setProperty("--scale-factor", String(viewport.scale));
-      ps.canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
-      ps.canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
+
+      // Cap backing-store dimensions & total pixels so oversized/high-DPI pages never
+      // exceed Chromium/Edge GPU texture limits or render half-black canvases.
+      let effectiveDpr = baseDpr;
+      if (viewport.width * effectiveDpr > MAX_CANVAS_DIM) {
+        effectiveDpr = Math.min(effectiveDpr, MAX_CANVAS_DIM / viewport.width);
+      }
+      if (viewport.height * effectiveDpr > MAX_CANVAS_DIM) {
+        effectiveDpr = Math.min(effectiveDpr, MAX_CANVAS_DIM / viewport.height);
+      }
+      const totalPixels = viewport.width * viewport.height * effectiveDpr * effectiveDpr;
+      if (totalPixels > MAX_CANVAS_PIXELS) {
+        effectiveDpr = Math.min(
+          effectiveDpr,
+          Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height))
+        );
+      }
+      effectiveDpr = Math.max(0.25, effectiveDpr);
+
+      const canvasW = Math.max(1, Math.floor(viewport.width * effectiveDpr));
+      const canvasH = Math.max(1, Math.floor(viewport.height * effectiveDpr));
+      ps.canvas.width = canvasW;
+      ps.canvas.height = canvasH;
       ps.canvas.style.width = `${cssW}px`;
       ps.canvas.style.height = `${cssH}px`;
 
-      const ctx = ps.canvas.getContext("2d", { alpha: false });
+      const ctx = ps.canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvasW, canvasH);
       const task = page.render({
         canvasContext: ctx,
         viewport,
-        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+        background: "#ffffff",
+        transform: effectiveDpr !== 1 ? [effectiveDpr, 0, 0, effectiveDpr, 0, 0] : null,
       });
       entry.activeRenderTasks.add(task);
       try {
@@ -1469,13 +1496,13 @@ function schedulePrewarmAdjacent(currentFile) {
       .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
     const idx = siblings.findIndex((f) => f.key === currentFile.key);
     if (idx === -1) return;
-    // Pre-warm the next 2 and previous 1 files in the active folder so switching is instant
-    const candidates = [siblings[idx + 1], siblings[idx - 1], siblings[idx + 2]].filter(Boolean);
-    for (const cand of candidates) {
-      const id = previewCacheKey(cand, activeTabId);
+    // Pre-warm only the next file (if modest in size) so large portfolios don't spike GPU canvas memory
+    const nextFile = siblings[idx + 1];
+    if (nextFile && nextFile.size <= 10 * 1024 * 1024) {
+      const id = previewCacheKey(nextFile, activeTabId);
       if (!previewCache.has(id) && previewCache.size < MAX_CACHED_PREVIEWS) {
         try {
-          getOrCreatePreviewSlot(cand);
+          getOrCreatePreviewSlot(nextFile);
         } catch {
           // ignore prewarm errors
         }

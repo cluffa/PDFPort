@@ -76,6 +76,7 @@ body {
   color: #ffffff;
   border-bottom: 1px solid var(--excel-green-dark);
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .brand {
@@ -804,6 +805,7 @@ body.is-resizing.layout-stacked {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 .preview-title {
   font-weight: 600;
@@ -1085,6 +1087,15 @@ body.is-resizing.layout-stacked {
   z-index: 2;
   user-select: text;
   -webkit-user-select: text;
+}
+.textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
 }
 .textLayer :is(span, br) {
   color: transparent;
@@ -1837,6 +1848,9 @@ body.viewer-mode.viewer-drawer-open .viewer-drawer {
   gap: 4px;
   padding: 8px 8px 6px;
   border-bottom: 1px solid var(--grid-border);
+  max-height: 36%;
+  overflow-y: auto;
+  flex-shrink: 0;
 }
 .viewer-folder-pill {
   padding: 3px 8px;
@@ -1928,6 +1942,7 @@ body.viewer-mode .inspector-panel {
 body.viewer-mode #tab-preview {
   padding: 0;
   background: var(--stage-bg);
+  overflow: hidden;
 }
 body.viewer-mode .preview-container {
   gap: 0;
