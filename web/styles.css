@@ -2133,6 +2133,9 @@ body.viewer-mode .preview-warning {
     z-index: 40;
     box-shadow: 6px 0 24px rgba(0, 0, 0, 0.25);
   }
+  body.has-tabbar.viewer-mode.viewer-drawer-open .viewer-drawer {
+    top: 78px;
+  }
   .viewer-landing {
     padding: 24px 18px 20px;
   }
@@ -2145,4 +2148,132 @@ body.viewer-mode .preview-warning {
   body.viewer-mode .topbar .btn-accent .btn-label {
     display: inline;
   }
+}
+
+/* Open Document Tabs Strip */
+.doc-tabbar {
+  display: flex;
+  align-items: stretch;
+  height: 34px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--grid-border);
+  padding: 0 6px;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.doc-tabs-list {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding-top: 4px;
+}
+.doc-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+.doc-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  max-width: 220px;
+  min-width: 96px;
+  padding: 0 8px 0 10px;
+  border-radius: 6px 6px 0 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+  transition: background 0.12s, color 0.12s;
+}
+.doc-tab:hover {
+  background: rgba(128, 128, 128, 0.12);
+  color: var(--text);
+}
+.doc-tab.active {
+  background: var(--panel-bg);
+  color: var(--text);
+  font-weight: 600;
+  border-color: var(--grid-border);
+  box-shadow: inset 0 2px 0 var(--excel-green);
+  position: relative;
+}
+.doc-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--panel-bg);
+}
+.doc-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.doc-tab-count {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--excel-green-tint);
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+.doc-tab-close {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.doc-tab-close:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.22);
+}
+.doc-tab-new {
+  align-self: center;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.doc-tab-new:hover {
+  background: var(--panel-bg);
+  border-color: var(--grid-border);
+  color: var(--text);
 }

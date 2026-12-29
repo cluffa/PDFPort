@@ -42,7 +42,7 @@
     </div>
 
     <div class="toolbar">
-      <input id="open-portfolio-input" type="file" accept=".pdf,application/pdf" hidden />
+      <input id="open-portfolio-input" type="file" accept=".pdf,application/pdf" multiple hidden />
 
       <!-- Minimalist Viewer Controls -->
       <label class="btn btn-ghost viewer-only" for="open-portfolio-input" title="Open PDF or Portfolio (Ctrl+O)" aria-label="Open PDF or Portfolio">
@@ -202,6 +202,12 @@
       </div>
     </div>
   </header>
+
+  <!-- Open Document Tabs Bar -->
+  <nav id="doc-tabbar" class="doc-tabbar hidden" role="tablist" aria-label="Open documents">
+    <div id="doc-tabs-list" class="doc-tabs-list"></div>
+    <button id="btn-new-tab" type="button" class="doc-tab-new" title="Open new tab" aria-label="Open new tab">+</button>
+  </nav>
 
   <!-- Minimalist Empty Viewer Landing Screen (shown in viewer-mode when no PDF is loaded) -->
   <section id="viewer-empty" class="viewer-empty" aria-label="Open a PDF">

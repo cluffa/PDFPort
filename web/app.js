@@ -11,11 +11,15 @@ let wasmAvailable = false;
 let wasmInitSettled = false;
 let wasmInitPromise = null;
 
+let nextTabSeq = 1;
+const openTabs = [];
+let activeTabId = null;
+
 let portfolio = null;
 let state = null;
 let activeFolderId = 0;
 let selectedFileKey = null;
-let currentFilename = "Portfolio.pdf";
+let currentFilename = "New Tab";
 let viewerMode = true;
 let hasLoadedDocument = false;
 let viewerDrawerOpen = false;
@@ -24,12 +28,12 @@ const isExtensionContext =
   window.location.protocol === "chrome-extension:" ||
   window.location.protocol === "moz-extension:";
 
-// Keeps rendered canvas preview slots alive so switching between PDFs is instant (<1ms)
-// and preserves scroll position & zoom. Keyed by `${file.key}\0${file.md5_checksum}`.
-const MAX_CACHED_PREVIEWS = 16;
+// Keeps rendered canvas preview slots alive across tab & file switches so switching is instant (<1ms)
+// and preserves scroll position & zoom. Keyed by `${tabId}\0${file.key}\0${file.md5_checksum}`.
+const MAX_CACHED_PREVIEWS = 24;
 const previewCache = new Map();
-const fileWarnings = new Map(); // file.key -> string[] of detected Word layout limitations
-const dismissedWarnings = new Set(); // file.key
+let fileWarnings = new Map(); // file.key -> string[] of detected Word layout limitations
+let dismissedWarnings = new Set(); // file.key
 let activePreviewEntry = null;
 let prewarmTimer = null;
 let resizeRefitTimer = null;
@@ -59,6 +63,212 @@ function escapeHtml(s) {
     .replaceAll('"', "&quot;");
 }
 
+function previewCacheKey(file, tabId = activeTabId) {
+  return `${tabId || "t0"}\0${file.key}\0${file.md5_checksum}`;
+}
+
+function createTabRecord(overrides = {}) {
+  return {
+    id: `tab_${nextTabSeq++}`,
+    portfolio: wasmAvailable && WasmPortfolioCtor ? new WasmPortfolioCtor() : JsPortfolio.empty(),
+    state: null,
+    activeFolderId: 0,
+    selectedFileKey: null,
+    currentFilename: "New Tab",
+    currentSourceUrl: null,
+    hasLoadedDocument: false,
+    viewerDrawerOpen: false,
+    fileWarnings: new Map(),
+    dismissedWarnings: new Set(),
+    ...overrides,
+  };
+}
+
+function getActiveTab() {
+  return openTabs.find((t) => t.id === activeTabId) || null;
+}
+
+function saveActiveTabState() {
+  const tab = getActiveTab();
+  if (!tab) return;
+  if (activePreviewEntry && activePreviewEntry.scroller) {
+    activePreviewEntry.scrollTop = activePreviewEntry.scroller.scrollTop;
+    activePreviewEntry.scrollLeft = activePreviewEntry.scroller.scrollLeft;
+  }
+  tab.portfolio = portfolio;
+  tab.state = state;
+  tab.activeFolderId = activeFolderId;
+  tab.selectedFileKey = selectedFileKey;
+  tab.currentFilename = currentFilename;
+  tab.currentSourceUrl = currentSourceUrl;
+  tab.hasLoadedDocument = hasLoadedDocument;
+  tab.viewerDrawerOpen = viewerDrawerOpen;
+  tab.fileWarnings = fileWarnings;
+  tab.dismissedWarnings = dismissedWarnings;
+}
+
+function loadTabStateIntoGlobals(tab) {
+  activeTabId = tab.id;
+  portfolio = tab.portfolio;
+  state = tab.state;
+  activeFolderId = tab.activeFolderId;
+  selectedFileKey = tab.selectedFileKey;
+  currentFilename = tab.currentFilename;
+  currentSourceUrl = tab.currentSourceUrl;
+  hasLoadedDocument = tab.hasLoadedDocument;
+  viewerDrawerOpen = tab.viewerDrawerOpen;
+  fileWarnings = tab.fileWarnings;
+  dismissedWarnings = tab.dismissedWarnings;
+}
+
+function activateTab(tabId) {
+  if (tabId === activeTabId) return;
+  const target = openTabs.find((t) => t.id === tabId);
+  if (!target) return;
+  saveActiveTabState();
+  loadTabStateIntoGlobals(target);
+  document.body.classList.remove("is-loading-doc");
+  showViewerUrlError("");
+  const urlInput = $("viewer-url-input");
+  if (urlInput) urlInput.value = currentSourceUrl || "";
+  refreshState();
+  setViewerDrawerOpen(viewerDrawerOpen);
+  scheduleActivePdfRefit(30);
+}
+
+function openNewBlankTab() {
+  saveActiveTabState();
+  const tab = createTabRecord();
+  openTabs.push(tab);
+  loadTabStateIntoGlobals(tab);
+  document.body.classList.remove("is-loading-doc");
+  showViewerUrlError("");
+  const urlInput = $("viewer-url-input");
+  if (urlInput) urlInput.value = "";
+  refreshState();
+  setViewerDrawerOpen(false);
+  renderDocTabs();
+  if (viewerMode) {
+    $("viewer-url-input")?.focus();
+  }
+  return tab;
+}
+
+function ensureTargetTabForOpen() {
+  saveActiveTabState();
+  const cur = getActiveTab();
+  if (cur && !cur.hasLoadedDocument && (!cur.state || cur.state.files.length === 0)) {
+    return cur;
+  }
+  const tab = createTabRecord();
+  openTabs.push(tab);
+  loadTabStateIntoGlobals(tab);
+  return tab;
+}
+
+function closeTab(tabId) {
+  const idx = openTabs.findIndex((t) => t.id === tabId);
+  if (idx === -1) return;
+  disposeTabPreviews(tabId);
+  openTabs.splice(idx, 1);
+
+  if (openTabs.length === 0) {
+    const fresh = createTabRecord();
+    openTabs.push(fresh);
+    loadTabStateIntoGlobals(fresh);
+    document.body.classList.remove("is-loading-doc");
+    showViewerUrlError("");
+    const urlInput = $("viewer-url-input");
+    if (urlInput) urlInput.value = "";
+    refreshState();
+    setViewerDrawerOpen(false);
+    return;
+  }
+
+  if (tabId === activeTabId) {
+    const nextTab = openTabs[Math.min(idx, openTabs.length - 1)];
+    loadTabStateIntoGlobals(nextTab);
+    document.body.classList.remove("is-loading-doc");
+    showViewerUrlError("");
+    const urlInput = $("viewer-url-input");
+    if (urlInput) urlInput.value = currentSourceUrl || "";
+    refreshState();
+    setViewerDrawerOpen(viewerDrawerOpen);
+    scheduleActivePdfRefit(30);
+  } else {
+    renderDocTabs();
+  }
+}
+
+function renderDocTabs() {
+  const bar = $("doc-tabbar");
+  const list = $("doc-tabs-list");
+  if (!bar || !list) return;
+
+  saveActiveTabState();
+  const showBar = openTabs.length > 1 || openTabs.some((t) => t.hasLoadedDocument);
+  bar.classList.toggle("hidden", !showBar);
+  document.body.classList.toggle("has-tabbar", showBar);
+  if (!showBar) return;
+
+  list.innerHTML = "";
+  for (const tab of openTabs) {
+    const isActive = tab.id === activeTabId;
+    const fileCount = tab.state?.files?.length || 0;
+    const title = tab.hasLoadedDocument ? tab.currentFilename : "New Tab";
+
+    const tabEl = document.createElement("div");
+    tabEl.className = `doc-tab${isActive ? " active" : ""}`;
+    tabEl.setAttribute("role", "tab");
+    tabEl.setAttribute("aria-selected", String(isActive));
+    tabEl.tabIndex = isActive ? 0 : -1;
+    tabEl.title = title;
+
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "doc-tab-title";
+    titleSpan.textContent = title;
+    tabEl.appendChild(titleSpan);
+
+    if (tab.hasLoadedDocument && fileCount > 1) {
+      const countSpan = document.createElement("span");
+      countSpan.className = "doc-tab-count";
+      countSpan.textContent = String(fileCount);
+      tabEl.appendChild(countSpan);
+    }
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "doc-tab-close";
+    closeBtn.title = `Close ${title}`;
+    closeBtn.setAttribute("aria-label", `Close ${title}`);
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeTab(tab.id);
+    });
+    tabEl.appendChild(closeBtn);
+
+    tabEl.addEventListener("click", () => activateTab(tab.id));
+    tabEl.addEventListener("auxclick", (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        closeTab(tab.id);
+      }
+    });
+    tabEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        activateTab(tab.id);
+      }
+    });
+
+    list.appendChild(tabEl);
+    if (isActive) {
+      tabEl.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }
+}
+
 function refreshState() {
   state = JSON.parse(portfolio.state_json());
   if (!state.folders.some((f) => f.id === activeFolderId)) {
@@ -71,6 +281,8 @@ function refreshState() {
     hasLoadedDocument = true;
   }
   document.body.classList.toggle("no-subfolders", state.folders.length <= 1);
+  saveActiveTabState();
+  renderDocTabs();
   updateViewerChrome();
   renderFolders();
   renderSettings();
@@ -235,8 +447,13 @@ async function initWasmEngine(forceJsOnly = false) {
     document.body.classList.remove("js-only-mode");
     $("js-only-badge")?.classList.add("hidden");
     $("js-only-settings-section")?.classList.add("hidden");
+    for (const t of openTabs) {
+      if (!t.hasLoadedDocument && (!t.portfolio || t.portfolio.isReadOnly)) {
+        t.portfolio = new WasmPortfolioCtor();
+      }
+    }
     if (!hasLoadedDocument && (!portfolio || portfolio.isReadOnly)) {
-      portfolio = new WasmPortfolioCtor();
+      portfolio = getActiveTab()?.portfolio || new WasmPortfolioCtor();
       refreshState();
     }
     return true;
@@ -548,25 +765,36 @@ function disposePreviewEntry(entry) {
   }
 }
 
-function clearPreviewCache() {
-  if (prewarmTimer) {
+function disposeTabPreviews(tabId) {
+  if (!tabId) return;
+  if (prewarmTimer && tabId === activeTabId) {
     clearTimeout(prewarmTimer);
     prewarmTimer = null;
   }
-  activePreviewEntry = null;
+  const prefix = `${tabId}\0`;
+  for (const [id, entry] of previewCache.entries()) {
+    if (id.startsWith(prefix)) {
+      if (activePreviewEntry === entry) activePreviewEntry = null;
+      disposePreviewEntry(entry);
+      previewCache.delete(id);
+    }
+  }
+}
+
+function clearPreviewCache() {
+  if (activeTabId) {
+    disposeTabPreviews(activeTabId);
+  }
   fileWarnings.clear();
   dismissedWarnings.clear();
-  for (const entry of previewCache.values()) {
-    disposePreviewEntry(entry);
-  }
-  previewCache.clear();
 }
 
 function prunePreviewCache() {
-  if (!state) return;
-  const validIds = new Set(state.files.map((f) => `${f.key}\0${f.md5_checksum}`));
+  if (!state || !activeTabId) return;
+  const prefix = `${activeTabId}\0`;
+  const validIds = new Set(state.files.map((f) => previewCacheKey(f, activeTabId)));
   for (const [id, entry] of previewCache.entries()) {
-    if (!validIds.has(id)) {
+    if (id.startsWith(prefix) && !validIds.has(id)) {
       if (activePreviewEntry === entry) activePreviewEntry = null;
       disposePreviewEntry(entry);
       previewCache.delete(id);
@@ -1048,7 +1276,7 @@ async function renderPdfPages(entry) {
 }
 
 function getOrCreatePreviewSlot(file) {
-  const cacheId = `${file.key}\0${file.md5_checksum}`;
+  const cacheId = previewCacheKey(file, activeTabId);
   const existing = previewCache.get(cacheId);
   if (existing) {
     // Refresh LRU order
@@ -1244,7 +1472,7 @@ function schedulePrewarmAdjacent(currentFile) {
     // Pre-warm the next 2 and previous 1 files in the active folder so switching is instant
     const candidates = [siblings[idx + 1], siblings[idx - 1], siblings[idx + 2]].filter(Boolean);
     for (const cand of candidates) {
-      const id = `${cand.key}\0${cand.md5_checksum}`;
+      const id = previewCacheKey(cand, activeTabId);
       if (!previewCache.has(id) && previewCache.size < MAX_CACHED_PREVIEWS) {
         try {
           getOrCreatePreviewSlot(cand);
@@ -1453,9 +1681,12 @@ function downloadEmbeddedFile(file) {
   downloadBlob(bytes, file.name, file.mime_type || "application/octet-stream");
 }
 
-async function openPortfolioBytes(bytes, name, sourceUrl = null) {
+async function openPortfolioBytes(bytes, name, sourceUrl = null, { inNewTab = true } = {}) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   await waitForWasmCheck(3000);
+  if (inNewTab) {
+    ensureTargetTabForOpen();
+  }
 
   if (wasmAvailable && WasmPortfolioCtor) {
     try {
@@ -2087,13 +2318,21 @@ function wireViewerDropAndShortcuts() {
     overlay?.classList.add("hidden");
 
     const first = files[0];
-    if (first.name.toLowerCase().endsWith(".pdf") || first.type === "application/pdf") {
+    const pdfFiles = Array.from(files).filter(
+      (f) => f.name.toLowerCase().endsWith(".pdf") || f.type === "application/pdf"
+    );
+    if (pdfFiles.length === files.length && pdfFiles.length > 0) {
+      for (const pdfFile of pdfFiles) {
+        await openPortfolioBytes(await pdfFile.arrayBuffer(), pdfFile.name);
+      }
+    } else if (first.name.toLowerCase().endsWith(".pdf") || first.type === "application/pdf") {
       await openPortfolioBytes(await first.arrayBuffer(), first.name);
       if (files.length > 1 && wasmAvailable && !portfolio?.isReadOnly) {
         await addFilesToCurrentFolder(Array.from(files).slice(1));
       }
     } else if (wasmAvailable && WasmPortfolioCtor) {
-      // Non-PDF files dropped -> create a fresh portfolio and show them
+      // Non-PDF files dropped -> create a fresh portfolio in a tab and show them
+      ensureTargetTabForOpen();
       clearPreviewCache();
       portfolio = new WasmPortfolioCtor();
       currentFilename = "Portfolio.pdf";
@@ -2126,6 +2365,15 @@ function wireViewerDropAndShortcuts() {
 
     const tag = (e.target?.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) {
+      return;
+    }
+
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key >= "1" && e.key <= "9") {
+      const idx = parseInt(e.key, 10) - 1;
+      if (openTabs[idx]) {
+        e.preventDefault();
+        activateTab(openTabs[idx].id);
+      }
       return;
     }
 
@@ -2260,12 +2508,28 @@ function wireEvents() {
   });
 
   $("open-portfolio-input").addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const buf = await file.arrayBuffer();
-    await openPortfolioBytes(buf, file.name);
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    for (const file of files) {
+      const buf = await file.arrayBuffer();
+      await openPortfolioBytes(buf, file.name);
+    }
     e.target.value = "";
   });
+
+  $("btn-new-tab")?.addEventListener("click", () => {
+    openNewBlankTab();
+  });
+
+  $("doc-tabs-list")?.addEventListener(
+    "wheel",
+    (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        $("doc-tabs-list").scrollLeft += e.deltaY;
+      }
+    },
+    { passive: true }
+  );
 
   $("btn-toggle-edit")?.addEventListener("click", () => {
     setViewerMode(false);
@@ -2302,11 +2566,12 @@ function wireEvents() {
       showToast("Creating portfolios requires WebAssembly");
       return;
     }
+    ensureTargetTabForOpen();
     clearPreviewCache();
     portfolio = new WasmPortfolioCtor();
     currentFilename = "NewPortfolio.pdf";
     currentSourceUrl = null;
-    hasLoadedDocument = false;
+    hasLoadedDocument = true;
     activeFolderId = 0;
     selectedFileKey = null;
     refreshState();
@@ -2482,9 +2747,11 @@ async function main() {
   const forceJsOnly = params.get("js") === "1" || typeof WebAssembly === "undefined";
   const wantEdit = !forceJsOnly && (params.get("mode") === "edit" || window.location.hash === "#edit");
 
-  // Always start with a working pure-JS empty state and wire ALL UI controls immediately
+  // Always start with a working pure-JS empty tab and wire ALL UI controls immediately
   // so buttons never break even if WebAssembly is blocked by a browser or corporate policy.
-  portfolio = JsPortfolio.empty();
+  const initialTab = createTabRecord();
+  openTabs.push(initialTab);
+  loadTabStateIntoGlobals(initialTab);
   viewerMode = !wantEdit;
   document.body.classList.toggle("viewer-mode", viewerMode);
   wireEvents();
