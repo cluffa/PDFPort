@@ -31,6 +31,8 @@ const isExtensionContext =
 // Keeps rendered canvas preview slots alive across tab & file switches so switching is instant (<1ms)
 // and preserves scroll position & zoom. Keyed by `${tabId}\0${file.key}\0${file.md5_checksum}`.
 const MAX_CACHED_PREVIEWS = 24;
+const MIN_ZOOM_SCALE = 0.1;
+const MAX_ZOOM_SCALE = 12.0;
 const previewCache = new Map();
 let fileWarnings = new Map(); // file.key -> string[] of detected Word layout limitations
 let dismissedWarnings = new Set(); // file.key
@@ -1101,7 +1103,7 @@ function attachPdfInteractions(entry) {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
       const baseScale = entry.scale || 1;
-      const nextScale = Math.min(4.0, Math.max(0.35, baseScale * factor));
+      const nextScale = Math.min(MAX_ZOOM_SCALE, Math.max(MIN_ZOOM_SCALE, baseScale * factor));
       entry.zoomMode = "custom";
       entry.scale = nextScale;
       if (activePreviewEntry === entry) {
@@ -1139,8 +1141,8 @@ async function renderPdfPages(entry) {
   const availWidth = getStageWidth(entry);
   const scale =
     entry.zoomMode === "fit"
-      ? Math.max(0.1, Math.min(2.5, availWidth / baseVp.width))
-      : Math.max(0.1, Math.min(4.0, entry.scale || 1));
+      ? Math.max(MIN_ZOOM_SCALE, Math.min(2.5, availWidth / baseVp.width))
+      : Math.max(MIN_ZOOM_SCALE, Math.min(MAX_ZOOM_SCALE, entry.scale || 1));
 
   entry.scale = scale;
   entry.renderedWidth = availWidth;
@@ -2690,14 +2692,14 @@ function wireEvents() {
   $("btn-zoom-in")?.addEventListener("click", () => {
     if (!activePreviewEntry || activePreviewEntry.type !== "pdf") return;
     activePreviewEntry.zoomMode = "custom";
-    activePreviewEntry.scale = Math.min(4.0, (activePreviewEntry.scale || 1) * 1.2);
+    activePreviewEntry.scale = Math.min(MAX_ZOOM_SCALE, (activePreviewEntry.scale || 1) * 1.2);
     renderPdfPages(activePreviewEntry);
   });
 
   $("btn-zoom-out")?.addEventListener("click", () => {
     if (!activePreviewEntry || activePreviewEntry.type !== "pdf") return;
     activePreviewEntry.zoomMode = "custom";
-    activePreviewEntry.scale = Math.max(0.35, (activePreviewEntry.scale || 1) / 1.2);
+    activePreviewEntry.scale = Math.max(MIN_ZOOM_SCALE, (activePreviewEntry.scale || 1) / 1.2);
     renderPdfPages(activePreviewEntry);
   });
 
